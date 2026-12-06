@@ -556,6 +556,7 @@ function getalVraag({ boven = '', som, antwoord, uitleg = () => '', max = 4, tek
   `);
   koppelStop();
   const vak = $('#antw');
+  pasSomIn(max);
   cijferInvoer(vak, max, (getal) => {
     const goed = getal === antwoord;
     registreer(goed);
@@ -572,6 +573,18 @@ function getalVraag({ boven = '', som, antwoord, uitleg = () => '', max = 4, tek
       <p class="uitleg-zin">${uitleg()}</p>`;
     toonVerder($('.toetsen'));
   });
+}
+
+// Houd de som (of getallenreeks) op één regel: maak de letters kleiner tot het past.
+// Het antwoordvak krijgt meteen ruimte voor het hele antwoord, zodat niets verspringt.
+function pasSomIn(max) {
+  const som = $('.som');
+  $('#antw').style.minWidth = `${max + 0.3}ch`;
+  let grootte = parseFloat(getComputedStyle(som).fontSize);
+  while (som.scrollWidth > som.clientWidth && grootte > 26) {
+    grootte -= 4;
+    som.style.fontSize = `${grootte}px`;
+  }
 }
 
 // Kiest een nieuwe vraag, maar niet twee keer achter elkaar dezelfde

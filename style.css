@@ -172,6 +172,9 @@ button {
   justify-content: center;
   font-size: clamp(60px, 11vw, 104px);
   font-weight: 800;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
 }
 .antwoord {
   min-width: 2.2ch;
