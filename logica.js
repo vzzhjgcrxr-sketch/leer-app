@@ -36,7 +36,19 @@ const VORM_PAD = {
 };
 
 /* Een figuur: { vorm, kleur, klein, draai, leeg, aantal } of { stippen: n } */
+// Rooster van 3 × 3; de randvakjes met de klok mee: 0 1 2 5 8 7 6 3
+const RAND = [0, 1, 2, 5, 8, 7, 6, 3];
+
 function figuurSvg(f) {
+  if (f.rooster) {
+    const lijnen = [-15, 15].map((p) => `<line x1="${p}" y1="-45" x2="${p}" y2="45"/><line x1="-45" y1="${p}" x2="45" y2="${p}"/>`).join('');
+    const figs = f.rooster.map((r) => {
+      const x = ((r.cel % 3) - 1) * 30;
+      const y = (Math.floor(r.cel / 3) - 1) * 30;
+      return `<g transform="translate(${x} ${y}) scale(0.34) rotate(${r.draai || 0})" fill="${KLEUR[r.kleur]}">${VORM_PAD[r.vorm]}</g>`;
+    }).join('');
+    return `<svg class="figuur" viewBox="-50 -50 100 100"><rect x="-45" y="-45" width="90" height="90" rx="6" class="rooster-rand"/><g class="rooster-lijn">${lijnen}</g>${figs}</svg>`;
+  }
   if (f.stippen !== undefined) {
     const kol = Math.ceil(Math.sqrt(f.stippen));
     const rijen = Math.ceil(f.stippen / kol);
@@ -95,6 +107,10 @@ const PATROON_REEKSEN = [
   { id: 3, naam: 'Draaien', voorbeeld: 'een pijl die steeds een stukje draait' },
   { id: 4, naam: 'Groeien', voorbeeld: '1, 3, 5 stippen… hoeveel nu?' },
   { id: 5, naam: 'Twee dingen tegelijk', voorbeeld: 'de vorm én de kleur veranderen' },
+  { id: 6, naam: 'Drie dingen tegelijk', voorbeeld: 'vorm, kleur én vol of leeg' },
+  { id: 7, naam: 'Draaien met groeiende sprongen', voorbeeld: 'steeds een stukje verder draaien' },
+  { id: 8, naam: 'Rondlopen in een rooster', voorbeeld: 'waar staat de figuur straks?' },
+  { id: 9, naam: 'Twee lopers', voorbeeld: 'twee figuren, elk met hun eigen route' },
 ];
 
 function maakPatroon(id) {
@@ -137,6 +153,79 @@ function maakPatroon(id) {
       kandidaten: [goed - 1, goed + 1, goed + stap, goed - stap, goed + 2].filter((x) => x > 0 && x <= 16).map((x) => ({ stippen: x, kleur })),
       uitleg: `Er ${stap === 1 ? 'komt' : 'komen'} elke keer ${stap} ${stap === 1 ? 'stip' : 'stippen'} bij: ${rij.map((f) => f.stippen).join(', ')}, dus nu ${goed}.`,
     };
+  }
+  if (id === 6) {
+    // Vorm (3), kleur (4) en vol/leeg (2) lopen elk hun eigen rondje
+    const vormen = husselen(VORMEN).slice(0, 3);
+    const kleuren = husselen(KLEUREN_LIJST).slice(0, 4);
+    const f = (i) => ({ vorm: vormen[i % 3], kleur: kleuren[i % 4], leeg: i % 2 === 1 });
+    const lengte = rnd(7, 8);
+    const juist = f(lengte);
+    return {
+      rij: Array.from({ length: lengte }, (_, i) => f(i)), juist,
+      kandidaten: [
+        { ...juist, leeg: !juist.leeg }, { ...juist, kleur: kleuren[(lengte + 1) % 4] }, { ...juist, kleur: kleuren[(lengte + 3) % 4] },
+        { ...juist, vorm: vormen[(lengte + 1) % 3] }, { ...juist, vorm: vormen[(lengte + 2) % 3], leeg: !juist.leeg }, f(lengte - 1),
+      ],
+      uitleg: `Kijk naar elk ding apart. De vorm: ${vormen.map((x) => mini({ vorm: x, kleur: 'blauw' })).join('')} en opnieuw (3 lang).
+        De kleur: ${kleuren.join(', ')} en opnieuw (4 lang). En om en om vol, leeg, vol, leeg.`,
+    };
+  }
+  if (id === 7) {
+    // De draai wordt steeds groter: +45, +90, +135…
+    const vorm = kies(['pijl', 'hart']);
+    const kleuren = husselen(KLEUREN_LIJST).slice(0, 2);
+    const begin = rnd(0, 3) * 90;
+    const hoek = (i) => begin + (45 * i * (i + 1)) / 2;
+    const f = (i, extra = 0) => ({ vorm, kleur: kleuren[i % 2], draai: hoek(i) + extra });
+    const lengte = 5;
+    const juist = f(lengte);
+    return {
+      rij: Array.from({ length: lengte }, (_, i) => f(i)), juist,
+      kandidaten: [f(lengte, -45), f(lengte, 45), { ...juist, draai: hoek(lengte - 1) + 45 * (lengte - 1) },
+        { ...juist, kleur: kleuren[(lengte + 1) % 2] }, f(lengte, 90), f(lengte, 180)],
+      uitleg: `De ${vorm} draait elke keer een stukje verder dan de vorige keer: 1 achtste slag, dan 2, dan 3, dan 4… Nu dus 5 achtste slagen.
+        En de kleur wisselt: ${kleuren.join(', ')}.`,
+    };
+  }
+  if (id === 8) {
+    // Eén figuur loopt met de klok mee langs de rand van het rooster
+    const stap = kies([1, 2, 3, -1, -2]);
+    const fig = willekeurigeFiguur();
+    const start = rnd(0, 7);
+    const plek = (i) => RAND[(((start + i * stap) % 8) + 8) % 8];
+    const frame = (cel) => ({ rooster: [{ ...fig, cel }] });
+    const lengte = 5;
+    return {
+      rij: Array.from({ length: lengte }, (_, i) => frame(plek(i))), juist: frame(plek(lengte)),
+      kandidaten: [plek(lengte - 1), plek(lengte + 1), RAND[(RAND.indexOf(plek(lengte)) + 4) % 8], 4,
+        RAND[(RAND.indexOf(plek(lengte)) + 1) % 8], RAND[(RAND.indexOf(plek(lengte)) + 7) % 8]].map(frame),
+      uitleg: `De figuur loopt langs de rand, elke keer ${Math.abs(stap)} ${Math.abs(stap) === 1 ? 'vakje' : 'vakjes'} ${stap > 0 ? 'met de klok mee' : 'tegen de klok in'}.`,
+    };
+  }
+  if (id === 9) {
+    // Twee figuren lopen elk hun eigen route; ze mogen nooit op hetzelfde vakje staan
+    for (;;) {
+      const [fa, fb] = verschillendeFiguren(2);
+      const sa = kies([1, 2]);
+      const sb = kies([-1, -2, 3]);
+      const a0 = rnd(0, 7);
+      const b0 = rnd(0, 7);
+      const pa = (i) => RAND[(((a0 + i * sa) % 8) + 8) % 8];
+      const pb = (i) => RAND[(((b0 + i * sb) % 8) + 8) % 8];
+      const lengte = 5;
+      if ([0, 1, 2, 3, 4, 5, 6].some((i) => pa(i) === pb(i))) continue;
+      const frame = (a, b) => ({ rooster: [{ ...fa, cel: a }, { ...fb, cel: b }] });
+      const kand = [[pa(lengte), pb(lengte - 1)], [pa(lengte - 1), pb(lengte)], [pa(lengte + 1), pb(lengte)],
+        [pa(lengte), pb(lengte + 1)], [pb(lengte), pa(lengte)], [pa(lengte - 1), pb(lengte - 1)]]
+        .filter(([a, b]) => a !== b).map(([a, b]) => frame(a, b));
+      const zin = (s) => `${Math.abs(s)} ${Math.abs(s) === 1 ? 'vakje' : 'vakjes'} ${s > 0 ? 'met de klok mee' : 'tegen de klok in'}`;
+      return {
+        rij: Array.from({ length: lengte }, (_, i) => frame(pa(i), pb(i))), juist: frame(pa(lengte), pb(lengte)),
+        kandidaten: kand,
+        uitleg: `Volg elke figuur apart. ${mini(fa)} loopt elke keer ${zin(sa)}. ${mini(fb)} loopt elke keer ${zin(sb)}.`,
+      };
+    }
   }
   // 5: vorm en kleur lopen allebei hun eigen rondje
   const vormen = husselen(VORMEN).slice(0, 3);

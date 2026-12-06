@@ -790,3 +790,7 @@ textarea { font-size: 14px; font-family: ui-monospace, Menlo, monospace; min-hei
 .sudoku-vak.k1 { margin-right: 6px; }
 .sudoku-vak.r1 { margin-bottom: 6px; }
 .mini-figuur .figuur { width: 100% !important; height: 100% !important; }
+.rooster-rand { fill: #fff; stroke: #cfc6b4; stroke-width: 2; }
+.rooster-lijn line { stroke: #e2dacb; stroke-width: 1.5; }
+.figuur-rij .vak:has(.rooster-rand) { width: 108px; height: 108px; padding: 4px; }
+.keuze:has(.rooster-rand) .figuur { width: 100px; height: 100px; }
