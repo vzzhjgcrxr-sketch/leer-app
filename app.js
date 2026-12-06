@@ -712,19 +712,33 @@ function toonTafelVraag() {
 /* ---------- 7. Klokkijken ---------- */
 
 /* Oefenreeksen, van makkelijk naar moeilijk.
-   stap = om de hoeveel minuten de tijden vallen; elke reeks bevat ook de makkelijkere tijden.
-   met24 = digitale tijden met de 24-uursklok (alleen bij Digitaal en Mix). */
+   stap   = om de hoeveel minuten de tijden vallen (elke reeks bevat ook de makkelijkere tijden)
+   vorige = de stap van de reeks ervoor; tijden die daar niet in zaten zijn "nieuw" en komen vaker
+   met24  = digitale tijden met de 24-uursklok (alleen bij Digitaal en Mix) */
 const KLOK_REEKSEN = [
-  { id: 1, naam: 'Hele uren',                    stap: 60, met24: false, digi: '3:00',  woord: 'drie uur' },
-  { id: 2, naam: 'Halve uren',                   stap: 30, met24: false, digi: '3:30',  woord: 'half vier' },
-  { id: 3, naam: 'Kwartieren',                   stap: 15, met24: false, digi: '3:15',  woord: 'kwart over drie' },
-  { id: 4, naam: 'Per 5 minuten',                stap: 5,  met24: false, digi: '3:25',  woord: 'vijf voor half vier' },
-  { id: 5, naam: 'Per minuut',                   stap: 1,  met24: false, digi: '3:07',  woord: 'zeven over drie' },
-  { id: 6, naam: '24-uur: hele uren',            stap: 60, met24: true,  digi: '15:00' },
-  { id: 7, naam: '24-uur: halve uren en kwartieren', stap: 15, met24: true, digi: '15:45' },
-  { id: 8, naam: '24-uur: per 5 minuten',        stap: 5,  met24: true,  digi: '15:25' },
-  { id: 9, naam: '24-uur: per minuut',           stap: 1,  met24: true,  digi: '15:07' },
+  { id: 1, naam: 'Hele en halve uren',      stap: 30, vorige: null, met24: false, digi: '3:00 · 3:30',   woord: 'drie uur · half vier' },
+  { id: 2, naam: 'Kwartieren',              stap: 15, vorige: 30,   met24: false, digi: '3:15 · 3:45',   woord: 'kwart over · kwart voor' },
+  { id: 3, naam: 'Per 5 minuten',           stap: 5,  vorige: 15,   met24: false, digi: '3:25 · 3:50',   woord: 'vijf voor half · tien voor' },
+  { id: 4, naam: 'Per minuut',              stap: 1,  vorige: 5,    met24: false, digi: '3:07 · 3:42',   woord: 'zeven over drie' },
+  { id: 5, naam: '24-uur: hele en halve uren', stap: 30, vorige: null, met24: true, digi: '15:00 · 21:30' },
+  { id: 6, naam: '24-uur: kwartieren',      stap: 15, vorige: 30,   met24: true,  digi: '15:15 · 08:45' },
+  { id: 7, naam: '24-uur: per 5 minuten',   stap: 5,  vorige: 15,   met24: true,  digi: '15:25 · 19:50' },
+  { id: 8, naam: '24-uur: per minuut',      stap: 1,  vorige: 5,    met24: true,  digi: '15:07 · 22:42' },
 ];
+
+// Kiest een tijd voor een reeks: ongeveer 70% met het nieuwe deel van de reeks,
+// 30% herhaling van de makkelijkere tijden
+function reeksTijd(reeks, met24) {
+  const alle = Array.from({ length: 60 / reeks.stap }, (_, i) => i * reeks.stap);
+  let minuten = alle;
+  if (reeks.vorige) {
+    const nieuw = alle.filter((m) => m % reeks.vorige !== 0);
+    const oud = alle.filter((m) => m % reeks.vorige === 0);
+    minuten = Math.random() < 0.7 ? nieuw : oud;
+  }
+  const u = rnd(0, 11);
+  return { u, m: kies(minuten), h: met24 ? u + 12 * rnd(0, 1) : u };
+}
 
 // De wijzerklok kent geen 24-uursklok, dus daar alleen de eerste vijf reeksen
 function reeksenVoor(soort) {
@@ -752,11 +766,6 @@ function tijdInWoorden(u, m) {
 
 /* Een tijd is een object { u, m, h }:
    u = uur op de wijzerklok (0 t/m 11), m = minuten, h = uur van de dag (0 t/m 23). */
-
-function willekeurigeTijd(stap, met24 = false) {
-  const u = rnd(0, 11);
-  return { u, m: rnd(0, 60 / stap - 1) * stap, h: met24 ? u + 12 * rnd(0, 1) : u };
-}
 
 function dagdeel(h) {
   if (h < 6)  return { naam: "'s nachts",   emoji: '🌙', deel: 'nacht' };
@@ -1098,7 +1107,7 @@ function toonKlokVraag() {
 
   let t;
   do {
-    t = willekeurigeTijd(niveau.stap, met24);
+    t = reeksTijd(niveau, met24);
   } while (
     digiTekst(t, true) === ronde.vorige ||
     (zetten && t.u === 0 && t.m === 0)          // de wijzerklok begint al op 12 uur
