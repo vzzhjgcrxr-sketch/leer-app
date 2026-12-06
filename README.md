@@ -1,6 +1,6 @@
 # Leer-app
 
-Een eenvoudige oefen-app voor kinderen: **rekenen** en **klokkijken**.
+Een eenvoudige oefen-app voor kinderen: **rekenen**, **klokkijken** en **topografie**.
 Werkt in de browser en kan op een iPad als app op het beginscherm worden gezet.
 
 ## Bestanden
@@ -9,7 +9,11 @@ Werkt in de browser en kan op een iPad als app op het beginscherm worden gezet.
 |---|---|
 | `index.html` | Het skelet van de pagina |
 | `style.css` | Kleuren en opmaak |
-| `app.js` | Alle logica: schermen, sommen, klok, profielen |
+| `app.js` | De basis: profielen, menu's, oefenrondes, tafels en klokkijken |
+| `rekenen.js` | Sommen, deelsommen, getallenlijn en geld |
+| `procenten.js` | Breuken & procenten |
+| `topo.js` | Topografie van Nederland |
+| `topo-data.js` | De kaart van Nederland (provincies en plaatsen) |
 | `sw.js` | Zorgt dat de app ook offline werkt |
 | `manifest.webmanifest` | Naam en icoon voor "Zet op beginscherm" |
 | `icons/` | Het app-icoon |
@@ -18,6 +22,11 @@ Werkt in de browser en kan op een iPad als app op het beginscherm worden gezet.
 
 Er worden geen gegevens verstuurd. Namen en voortgang staan alleen
 in de lokale opslag van het apparaat zelf.
+
+## Bronnen
+
+De provinciegrenzen komen van CBS / Kadaster (via cartomap.github.io),
+licentie [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Lokaal testen
 

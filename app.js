@@ -1,17 +1,22 @@
 'use strict';
 
 /* =========================================================
-   Leer-app — rekenen en klokkijken
-   Alles staat in dit ene bestand, per onderdeel ingedeeld:
+   Leer-app — rekenen, klokkijken en aardrijkskunde
+   Dit bestand bevat de basis en klokkijken:
      1. Hulpjes
      2. Opslag (alleen op dit apparaat)
      3. Geluidjes
-     4. Startscherm en menu
-     5. Oefenronde (gedeeld door rekenen en klok)
-     6. Rekenen
+     4. Startscherm, vakken en modules
+     5. Oefenronde (gedeeld door alle modules)
+     6. Toetsen en tafels
      7. Klokkijken
      8. Ouderschermen
      9. Opstarten
+   De andere modules staan in eigen bestanden:
+     rekenen.js (sommen, deelsommen, getallenlijn, geld),
+     procenten.js (breuken & procenten), topo.js + topo-data.js (topografie).
+
+   Opbouw voor het kind:  vak  →  module  →  modulescherm (uitleg + oefenreeksen)
    ========================================================= */
 
 
@@ -68,9 +73,8 @@ function nieuwProfiel(naam, avatar, kleur) {
     avatar,
     kleur,
     sterren: 0,
-    rekenen: { soorten: ['+', '-'], tot: 20, tafels: [1, 2, 3, 4, 5, 10] },
     tafelDiploma: {},
-    klokScores: {},      // beste score per oefenreeks, bijv. { 'digitaal-3': 8 }
+    scores: {},          // beste score per oefenreeks, bijv. { 'digitaal-3': 8, 'geld-2': 10 }
   };
 }
 
@@ -82,11 +86,12 @@ function normaliseer(d) {
     geluid: d.geluid !== false,
     profielen: d.profielen.map((p) => {
       const basis = nieuwProfiel('Kind', AVATARS[0], KLEUREN[0]);
+      // Oudere versies bewaarden de klokscores apart en hadden rekeninstellingen
+      const { klokScores, rekenen, klok, ...rest } = p;
       return {
         ...basis,
-        ...p,
-        rekenen: { ...basis.rekenen, ...(p.rekenen || {}) },
-        klokScores: { ...(p.klokScores || {}) },
+        ...rest,
+        scores: { ...(klokScores || {}), ...(p.scores || {}) },
         tafelDiploma: { ...(p.tafelDiploma || {}) },
       };
     }),
@@ -185,7 +190,7 @@ function toonWelkom() {
     <main class="midden welkom">
       <div class="groot-emoji">👋</div>
       <h1>Welkom bij de Leer-app!</h1>
-      <p>Hier oefen je met rekenen en klokkijken.</p>
+      <p>Hier oefen je met rekenen, klokkijken en topografie.</p>
       <p class="klein">Voor ouders: stel eerst de kinderen in.</p>
       <button class="knop" id="instellen">Instellen</button>
     </main>
@@ -193,81 +198,77 @@ function toonWelkom() {
   $('#instellen').onclick = toonOuderSlot;
 }
 
-function toonMenu() {
-  const p = huidig;
+// Een scherm met grote tegels (voor vakken en modules)
+function tegelScherm(titel, terug, tegels) {
   scherm(`
     <header class="kop">
       <button class="rond-knop" id="terug" aria-label="Terug">←</button>
-      <h1>${p.avatar} Hoi ${esc(p.naam)}!</h1>
-      <span class="ster-teller">⭐ ${p.sterren}</span>
+      <h1>${titel}</h1>
+      <span class="ster-teller">⭐ ${huidig.sterren}</span>
+    </header>
+    <div class="onderwerpen ${tegels.length > 3 ? 'veel' : ''}">
+      ${tegels.map((t, i) => `
+        <button class="onderwerp" data-i="${i}" style="--kleur:${t.kleur}">
+          <span class="groot">${t.icoon}</span>${t.naam}
+        </button>`).join('')}
+    </div>
+  `);
+  $('#terug').onclick = terug;
+  $$('.onderwerp').forEach((k) => { k.onclick = tegels[Number(k.dataset.i)].open; });
+}
+
+function toonMenu() {
+  scherm(`
+    <header class="kop">
+      <button class="rond-knop" id="terug" aria-label="Terug">←</button>
+      <h1>${huidig.avatar} Hoi ${esc(huidig.naam)}!</h1>
+      <span class="ster-teller">⭐ ${huidig.sterren}</span>
     </header>
     <div class="onderwerpen">
-      <button class="onderwerp" id="rekenen" style="--kleur:#4f8dff">
-        <span class="groot">🧮</span>Rekenen
-      </button>
-      <button class="onderwerp" id="klok" style="--kleur:#ff8a3d">
-        <span class="groot">🕒</span>Klokkijken
-      </button>
+      <button class="onderwerp" id="rekenen" style="--kleur:#4f8dff"><span class="groot">🧮</span>Rekenen</button>
+      <button class="onderwerp" id="klok" style="--kleur:#ff8a3d"><span class="groot">🕒</span>Klokkijken</button>
+      <button class="onderwerp" id="aardrijkskunde" style="--kleur:#2fb36d"><span class="groot">🌍</span>Aardrijkskunde</button>
     </div>
   `);
   $('#terug').onclick = toonStart;
   $('#rekenen').onclick = toonRekenMenu;
   $('#klok').onclick = toonKlokMenu;
+  $('#aardrijkskunde').onclick = toonAardrijkskundeMenu;
 }
 
 function toonRekenMenu() {
-  scherm(`
-    <header class="kop">
-      <button class="rond-knop" id="terug" aria-label="Terug">←</button>
-      <h1>🧮 Rekenen</h1>
-      <span class="ster-teller">⭐ ${huidig.sterren}</span>
-    </header>
-    <div class="onderwerpen">
-      <button class="onderwerp" id="sommen" style="--kleur:#4f8dff">
-        <span class="groot">➕</span>Sommen
-      </button>
-      <button class="onderwerp" id="tafels" style="--kleur:#a66bff">
-        <span class="groot">✖️</span>Tafels
-      </button>
-    </div>
-  `);
-  $('#terug').onclick = toonMenu;
-  $('#sommen').onclick = () => startRonde('rekenen');
-  $('#tafels').onclick = toonTafels;
+  tegelScherm('🧮 Rekenen', toonMenu, [
+    { icoon: '➕', naam: 'Sommen', kleur: '#4f8dff', open: () => toonModule('sommen') },
+    { icoon: '✖️', naam: 'Tafels', kleur: '#a66bff', open: toonTafels },
+    { icoon: '➗', naam: 'Deelsommen', kleur: '#ff5d8f', open: () => toonModule('delen') },
+    { icoon: '📏', naam: 'Getallenlijn', kleur: '#2fb36d', open: () => toonModule('lijn') },
+    { icoon: '💶', naam: 'Geld', kleur: '#f2b01e', open: () => toonModule('geld') },
+    { icoon: '🍕', naam: 'Breuken & procenten', kleur: '#ff8a3d', open: () => toonModule('procent') },
+  ]);
 }
 
 function toonKlokMenu() {
-  scherm(`
-    <header class="kop">
-      <button class="rond-knop" id="terug" aria-label="Terug">←</button>
-      <h1>🕒 Klokkijken</h1>
-      <span class="ster-teller">⭐ ${huidig.sterren}</span>
-    </header>
-    <div class="onderwerpen">
-      <button class="onderwerp" id="uitleg" style="--kleur:#2fb36d">
-        <span class="groot">📖</span>Uitleg
-      </button>
-      <button class="onderwerp" id="oefenen" style="--kleur:#ff8a3d">
-        <span class="groot">✏️</span>Oefenen
-      </button>
-      <button class="onderwerp" id="tijdrekenen" style="--kleur:#a66bff">
-        <span class="groot">⏱️</span>Tijdrekenen
-      </button>
-    </div>
-  `);
-  $('#terug').onclick = toonMenu;
-  $('#uitleg').onclick = toonKlokUitleg;
-  $('#oefenen').onclick = toonKlokSoortKeuze;
-  $('#tijdrekenen').onclick = () => toonKlokReeksen('tijd');
+  tegelScherm('🕒 Klokkijken', toonMenu, [
+    { icoon: '🕒', naam: 'Klok lezen', kleur: '#ff8a3d', open: toonKlokLezen },
+    { icoon: '⏱️', naam: 'Tijdrekenen', kleur: '#a66bff', open: () => toonModule('tijd') },
+  ]);
 }
 
-// Tussenstap bij oefenen: wijzerklok, digitale klok of allebei door elkaar
-function toonKlokSoortKeuze() {
+function toonAardrijkskundeMenu() {
+  tegelScherm('🌍 Aardrijkskunde', toonMenu, [
+    { icoon: '🗺️', naam: 'Topografie', kleur: '#2fb36d', open: () => toonModule('topo') },
+  ]);
+}
+
+// Klok lezen: eerst de uitleg, dan kiezen tussen wijzerklok, digitaal of allebei door elkaar
+function toonKlokLezen() {
   scherm(`
     <header class="kop">
       <button class="rond-knop" id="terug" aria-label="Terug">←</button>
-      <h1>✏️ Wat wil je oefenen?</h1>
+      <h1>🕒 Klok lezen</h1>
+      <span class="ster-teller">⭐ ${huidig.sterren}</span>
     </header>
+    ${uitlegKaartHtml('Zo werkt de klok')}
     <div class="onderwerpen drie">
       <button class="onderwerp" data-soort="analoog" style="--kleur:#ff8a3d">
         <span class="groot">🕒</span>Wijzerklok
@@ -281,22 +282,44 @@ function toonKlokSoortKeuze() {
     </div>
   `);
   $('#terug').onclick = toonKlokMenu;
+  $('#uitleg-kaart').onclick = toonKlokUitleg;
   $$('[data-soort]').forEach((k) => {
-    k.onclick = () => toonKlokReeksen(k.dataset.soort);
+    k.onclick = () => toonModule(k.dataset.soort);
   });
 }
 
-const SOORT_NAAM = { analoog: '🕒 Wijzerklok', digitaal: '🔢 Digitaal', mix: '🔀 Mix', tijd: '⏱️ Tijdrekenen' };
+/* Alle modules met oefenreeksen. Elke module meldt zich hier aan met:
+   naam, reeksen, vraag() (toont één vraag), terug() en eventueel uitleg() en uitlegNaam. */
+const MODULES = {};
 
-// Kies een oefenreeks. De eerste reeks die nog niet goed genoeg ging, krijgt het label "Volgende".
-function toonKlokReeksen(soort) {
-  const reeksen = reeksenVoor(soort);
-  const volgende = reeksen.find((r) => (huidig.klokScores[reeksSleutel(soort, r)] || 0) < 8);
+const reeksSleutel = (soort, reeks) => `${soort}-${reeks.id}`;
+const besteScore = (sleutel) => huidig.scores[sleutel];
+
+function uitlegKaartHtml(naam) {
+  return `
+    <button class="uitleg-kaart" id="uitleg-kaart">
+      <span class="uitleg-icoon">📖</span>
+      <span class="reeks-tekst">
+        <span class="reeks-naam">Uitleg: ${naam}</span>
+        <span class="reeks-voorbeeld">Eerst rustig ontdekken hoe het werkt</span>
+      </span>
+      <span class="pijl">➜</span>
+    </button>`;
+}
+
+// Het modulescherm: bovenaan de uitleg (als die er is), daaronder de oefenreeksen.
+// De eerste reeks die nog niet goed genoeg ging, krijgt het label "Volgende".
+function toonModule(sleutel) {
+  const mod = MODULES[sleutel];
+  const reeksen = mod.reeksen;
+  const score = (r) => (r.score ? r.score() : besteScore(reeksSleutel(sleutel, r)));
+  const volgende = reeksen.find((r) => (r.gehaald ? !r.gehaald() : (score(r) || 0) < 8));
 
   const kaarten = reeksen.map((r) => {
-    const beste = huidig.klokScores[reeksSleutel(soort, r)];
-    const voorbeeld = r.voorbeeld || (soort === 'analoog' ? r.woord : r.digi);
-    const status = beste === 10 ? '🏅 10/10'
+    const beste = score(r);
+    const voorbeeld = r.voorbeeld || (sleutel === 'analoog' ? r.woord : r.digi);
+    const status = r.statusTekst ? r.statusTekst()
+      : beste === 10 ? '🏅 10/10'
       : beste !== undefined ? `Beste: ${beste}/10`
       : '';
     return `
@@ -304,7 +327,7 @@ function toonKlokReeksen(soort) {
         <span class="reeks-nr">${r.id}</span>
         <span class="reeks-tekst">
           <span class="reeks-naam">${r.naam}</span>
-          <span class="reeks-voorbeeld ${soort === 'analoog' || r.voorbeeld ? '' : 'mono'}">${voorbeeld}</span>
+          <span class="reeks-voorbeeld ${r.voorbeeld || sleutel === 'analoog' ? '' : 'mono'}">${voorbeeld}</span>
         </span>
         <span class="reeks-status">${r === volgende ? '<span class="label-volgende">Volgende!</span>' : ''}${status}</span>
       </button>`;
@@ -313,24 +336,31 @@ function toonKlokReeksen(soort) {
   scherm(`
     <header class="kop">
       <button class="rond-knop" id="terug" aria-label="Terug">←</button>
-      <h1>${SOORT_NAAM[soort]}</h1>
+      <h1>${mod.naam}</h1>
       <span class="ster-teller">⭐ ${huidig.sterren}</span>
     </header>
+    ${mod.uitleg ? uitlegKaartHtml(mod.uitlegNaam || 'Zo werkt het') : ''}
     <p class="klein midden-tekst">Kies een reeks. Begin bovenaan en werk naar beneden. Haal je 8 of meer goed, dan ben je klaar voor de volgende!</p>
     <div class="reeksen">${kaarten}</div>
   `);
-  $('#terug').onclick = soort === 'tijd' ? toonKlokMenu : toonKlokSoortKeuze;
+  $('#terug').onclick = mod.terug;
+  if (mod.uitleg) $('#uitleg-kaart').onclick = mod.uitleg;
   $$('.reeks').forEach((k) => {
-    k.onclick = () => startRonde('klok', { klokSoort: soort, reeks: reeksen.find((r) => r.id === Number(k.dataset.id)) });
+    const r = reeksen.find((x) => x.id === Number(k.dataset.id));
+    k.onclick = () => (r.open ? r.open() : startReeks(sleutel, r));
   });
+}
+
+function startReeks(sleutel, reeks, extra = {}) {
+  startRonde('module', { module: sleutel, klokSoort: sleutel, reeks, ...extra });
 }
 
 // Waar je naartoe gaat bij "stoppen" of "terug" na een ronde
 function terugNaRonde() {
   if (!ronde) return toonMenu();
-  if (ronde.soort === 'klok') return toonKlokReeksen(ronde.klokSoort);
+  if (ronde.module) return toonModule(ronde.module);
   if (ronde.soort === 'tafel') return ronde.tafel === 'mix' ? toonTafels() : toonTafel(ronde.tafel);
-  return toonRekenMenu();
+  return toonMenu();
 }
 
 
@@ -345,9 +375,8 @@ function startRonde(soort, extra = {}) {
 function volgendeVraag() {
   if (ronde.nr >= ronde.totaal) return toonResultaat();
   ronde.nr++;
-  if (ronde.soort === 'rekenen') toonSom();
-  else if (ronde.soort === 'tafel') toonTafelVraag();
-  else toonKlokVraag();
+  if (ronde.module) MODULES[ronde.module].vraag();
+  else toonTafelVraag();
 }
 
 function rondeKop() {
@@ -408,19 +437,19 @@ function toonResultaat() {
     diploma = `<p class="diploma">🏅 ${nieuw ? 'Je hebt het diploma voor' : 'Weer helemaal goed:'} de tafel van ${ronde.tafel}!</p>`;
   }
 
-  // Klokreeksen: beste score bewaren, en bij 8 of meer de volgende reeks aanbieden
+  // Oefenreeksen: beste score bewaren, en bij 8 of meer de volgende reeks aanbieden
   let volgendeReeks = null;
-  if (ronde.soort === 'klok') {
-    const sleutel = reeksSleutel(ronde.klokSoort, ronde.reeks);
-    const oud = huidig.klokScores[sleutel];
+  if (ronde.module) {
+    const sleutel = ronde.scoreSleutel || reeksSleutel(ronde.module, ronde.reeks);
+    const oud = huidig.scores[sleutel];
     if (oud === undefined || g > oud) {
-      huidig.klokScores[sleutel] = g;
+      huidig.scores[sleutel] = g;
       bewaar();
       if (oud !== undefined) diploma = `<p class="diploma">📈 Nieuw record voor deze reeks!</p>`;
     }
-    if (g === ronde.totaal) diploma = `<p class="diploma">🏅 Reeks "${ronde.reeks.naam}" gehaald!</p>`;
+    if (g === ronde.totaal) diploma = `<p class="diploma">🏅 Reeks "${ronde.titel || ronde.reeks.naam}" gehaald!</p>`;
     if (g >= 8) {
-      const reeksen = reeksenVoor(ronde.klokSoort);
+      const reeksen = MODULES[ronde.module].reeksen;
       volgendeReeks = reeksen[reeksen.indexOf(ronde.reeks) + 1] || null;
     }
   }
@@ -439,46 +468,113 @@ function toonResultaat() {
       </div>
     </main>
   `);
-  $('#opnieuw').onclick = () => startRonde(ronde.soort, { klokSoort: ronde.klokSoort, tafel: ronde.tafel, reeks: ronde.reeks });
+  const { soort, module, klokSoort, tafel, reeks, provincie, scoreSleutel, titel } = ronde;
+  $('#opnieuw').onclick = () => startRonde(soort, { module, klokSoort, tafel, reeks, provincie, scoreSleutel, titel });
   $('#terug').onclick = terugNaRonde;
   if (volgendeReeks) {
-    $('#volgende').onclick = () => startRonde('klok', { klokSoort: ronde.klokSoort, reeks: volgendeReeks });
+    $('#volgende').onclick = () => (volgendeReeks.open ? volgendeReeks.open() : startReeks(module, volgendeReeks));
   }
 }
 
 
-/* ---------- 6. Rekenen ---------- */
+/* Twee vraagschermen die door veel modules gebruikt worden */
 
-function maakSom(inst) {
-  const soorten = inst.soorten.length ? inst.soorten : ['+'];
-  const tafels = inst.tafels.length ? inst.tafels : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  const tot = inst.tot;
-  const soort = kies(soorten);
-  let a, b, antwoord, teken;
-
-  if (soort === '+') {
-    antwoord = rnd(2, tot);
-    a = rnd(1, antwoord - 1);
-    b = antwoord - a;
-    teken = '+';
-  } else if (soort === '-') {
-    a = rnd(2, tot);
-    b = rnd(1, a - 1);
-    antwoord = a - b;
-    teken = '−';
-  } else if (soort === 'x') {
-    b = kies(tafels);
-    a = rnd(1, 10);
-    antwoord = a * b;
-    teken = '×';
-  } else { // delen
-    b = kies(tafels);
-    antwoord = rnd(1, 10);
-    a = antwoord * b;
-    teken = ':';
-  }
-  return { tekst: `${a} ${teken} ${b}`, antwoord };
+// Kies het goede antwoord uit een paar knoppen.
+// beeld = een plaatje naast de knoppen; stapel = plaatje boven de knoppen (voor brede plaatjes)
+function keuzeVraag({ vraag, beeld = '', stapel = false, opties, juist, uitleg = () => '', naTekenen, naFout }) {
+  const knoppen = opties.map((o, i) => `<button class="keuze" data-i="${i}">${o}</button>`).join('');
+  // Bij een plaatje ernaast staan de melding en "Verder" in de rechterkolom, zodat alles in beeld blijft
+  const melding = '<div class="melding" id="melding"></div><div id="verder-plek"></div>';
+  const midden = !beeld ? `<div class="keuzes rooster">${knoppen}</div>${melding}`
+    : stapel ? `<div class="stapel-opdracht">${beeld}<div class="keuzes rooster">${knoppen}</div></div>${melding}`
+    : `<div class="klok-opdracht">${beeld}<div class="keuze-kolom"><div class="keuzes">${knoppen}</div>${melding}</div></div>`;
+  scherm(`
+    ${rondeKop()}
+    <main class="midden ${beeld && !stapel ? 'boven' : ''}">
+      <p class="opdracht">${vraag}</p>
+      ${midden}
+    </main>
+  `);
+  koppelStop();
+  if (naTekenen) naTekenen();
+  const juisteKnop = $$('.keuze').find((k) => opties[Number(k.dataset.i)] === juist);
+  let klaar = false;
+  $$('.keuze').forEach((knop) => {
+    knop.onclick = () => {
+      if (klaar) return;
+      klaar = true;
+      const goed = knop === juisteKnop;
+      registreer(goed);
+      juisteKnop.classList.add('goed');
+      if (goed) {
+        geluid.goed();
+        $('#melding').innerHTML = `<span class="goed-tekst">${kies(COMPLIMENTEN)}</span>`;
+        straks(volgendeVraag, 1100);
+        return;
+      }
+      knop.classList.add('fout', 'schud');
+      geluid.fout();
+      $('#melding').innerHTML = `<span class="fout-tekst">Het goede antwoord is <b>${juist}</b>.</span>
+        <p class="uitleg-zin">${uitleg()}</p>`;
+      if (naFout) naFout();
+      toonVerder($('#verder-plek'));
+    };
+  });
 }
+
+// Typ een getal met de cijfertoetsen. som = wat er vóór het =-teken staat.
+function getalVraag({ boven = '', som, antwoord, uitleg = () => '', max = 4 }) {
+  scherm(`
+    ${rondeKop()}
+    <main class="midden">
+      ${boven}
+      <div class="som"><span>${som} =</span><span class="antwoord" id="antw">&nbsp;</span></div>
+      <div class="melding" id="melding"></div>
+      ${toetsenbordHtml()}
+    </main>
+  `);
+  koppelStop();
+  const vak = $('#antw');
+  cijferInvoer(vak, max, (getal) => {
+    const goed = getal === antwoord;
+    registreer(goed);
+    if (goed) {
+      geluid.goed();
+      vak.classList.add('goed');
+      $('#melding').innerHTML = `<span class="goed-tekst">${kies(COMPLIMENTEN)}</span>`;
+      straks(volgendeVraag, 900);
+      return;
+    }
+    geluid.fout();
+    vak.classList.add('fout', 'schud');
+    $('#melding').innerHTML = `<span class="fout-tekst">Bijna! Het antwoord is <b>${antwoord}</b>.</span>
+      <p class="uitleg-zin">${uitleg()}</p>`;
+    toonVerder($('.toetsen'));
+  });
+}
+
+// Kiest een nieuwe vraag, maar niet twee keer achter elkaar dezelfde
+function nieuweVraag(maak, sleutel) {
+  let v;
+  let pogingen = 0;
+  do { v = maak(); pogingen++; } while (sleutel(v) === ronde.vorige && pogingen < 20);
+  ronde.vorige = sleutel(v);
+  return v;
+}
+
+// Een paar foute antwoorden die op het goede lijken
+function afleidersUit(juist, kandidaten, aantal = 3, geldig = () => true) {
+  const uit = [];
+  for (const k of husselen(kandidaten)) {
+    if (k === juist || uit.includes(k) || !geldig(k)) continue;
+    uit.push(k);
+    if (uit.length === aantal) break;
+  }
+  return uit;
+}
+
+
+/* ---------- 6. Toetsen (gedeeld) ---------- */
 
 function toetsenbordHtml() {
   const cijfers = [1, 2, 3, 4, 5, 6, 7, 8, 9]
@@ -548,41 +644,6 @@ function cijferInvoer(vak, maxLengte, klaar) {
     },
   });
 }
-
-function toonSom() {
-  let som;
-  do { som = maakSom(huidig.rekenen); } while (som.tekst === ronde.vorige);
-  ronde.vorige = som.tekst;
-
-  scherm(`
-    ${rondeKop()}
-    <main class="midden">
-      <div class="som"><span>${som.tekst} =</span><span class="antwoord" id="antw">&nbsp;</span></div>
-      <div class="melding" id="melding"></div>
-      ${toetsenbordHtml()}
-    </main>
-  `);
-  koppelStop();
-
-  const vak = $('#antw');
-  const melding = $('#melding');
-  cijferInvoer(vak, 3, (getal) => {
-    if (getal === som.antwoord) {
-      registreer(true);
-      geluid.goed();
-      vak.classList.add('goed');
-      melding.innerHTML = `<span class="goed-tekst">${kies(COMPLIMENTEN)}</span>`;
-      straks(volgendeVraag, 900);
-    } else {
-      registreer(false);
-      geluid.fout();
-      vak.classList.add('fout', 'schud');
-      melding.innerHTML = `<span class="fout-tekst">Bijna! Het antwoord is <b>${som.antwoord}</b>.</span>`;
-      toonVerder($('.toetsen'));
-    }
-  });
-}
-
 
 /* ---------- 6b. Tafels ----------
    Per tafel: bekijken (met groepjes stippen) en oefenen.
@@ -672,7 +733,7 @@ function tafelTip(a, t) {
 function toonTafelVraag() {
   let a, t;
   if (ronde.tafel === 'mix') {
-    const tafels = huidig.rekenen.tafels.length ? huidig.rekenen.tafels : ALLE_TAFELS;
+    const tafels = ALLE_TAFELS;
     do { t = kies(tafels); a = rnd(1, 10); } while (`${a}x${t}` === ronde.vorige);
     ronde.vorige = `${a}x${t}`;
   } else {
@@ -749,8 +810,6 @@ function reeksenVoor(soort) {
   if (soort === 'tijd') return TIJD_REEKSEN;
   return soort === 'analoog' ? KLOK_REEKSEN.filter((r) => !r.met24) : KLOK_REEKSEN;
 }
-
-const reeksSleutel = (soort, reeks) => `${soort}-${reeks.id}`;
 
 const UUR_WOORD = ['twaalf', 'één', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf'];
 const GETAL_WOORD = ['', 'één', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf', 'twaalf', 'dertien', 'veertien'];
@@ -1039,7 +1098,7 @@ function toonKlokUitleg() {
     speelTimer = timers[timers.length - 1];
   };
 
-  $('#terug').onclick = toonKlokMenu;
+  $('#terug').onclick = toonKlokLezen;
   teken();
 }
 
@@ -1103,7 +1162,6 @@ const KLOK_VRAAGSOORTEN = {
 };
 
 function toonKlokVraag() {
-  if (ronde.klokSoort === 'tijd') return toonTijdVraag();
   const niveau = ronde.reeks;
   const lijst = KLOK_VRAAGSOORTEN[ronde.klokSoort] || KLOK_VRAAGSOORTEN.analoog;
   const soort = lijst[(ronde.nr - 1) % lijst.length];
@@ -1620,7 +1678,10 @@ function duurUitleg(start, d) {
 
 /* Laat de klok zelf meedraaien van de begintijd naar het antwoord.
    Het stuk dat de lange wijzer aflegt kleurt mee. */
-function animeerTijd(svg, start, delta) {
+function animeerTijd(svg, start, delta, wacht = 400) {
+  // Een vorige animatie op deze klok eerst stoppen
+  clearTimeout(svg._wacht);
+  clearInterval(svg._anim);
   svg.classList.remove('animeer');
   let pad = $('.verstreken', svg);
   if (!pad) {
@@ -1633,8 +1694,13 @@ function animeerTijd(svg, start, delta) {
   let i = 0;
   zet(start);
   pad.setAttribute('d', '');
-  straks(() => herhaal(() => {
-    if (i >= stappen) return;
+  svg._wacht = setTimeout(() => {
+    svg._anim = setInterval(stap, 110);
+    timers.push(svg._anim);
+  }, wacht);
+  timers.push(svg._wacht);
+  function stap() {
+    if (i >= stappen) return clearInterval(svg._anim);
     i++;
     const d = Math.round((delta * i) / stappen);
     const nu = start + d;
@@ -1642,7 +1708,7 @@ function animeerTijd(svg, start, delta) {
     const rest = Math.abs(d) % 60;
     const a1 = ((((Math.min(start, nu) % 60) + 60) % 60)) * 6;
     pad.setAttribute('d', rest ? taartPunt(a1, a1 + rest * 6) : '');
-  }, 110), 400);
+  }
 }
 
 const nogEensKnop = '<button class="knop klein tweede" id="nog-eens">🔁 Laat nog eens zien</button>';
@@ -1859,6 +1925,67 @@ function tijdDuur(q) {
 }
 
 
+// Uitleg tijdrekenen: een "tijdmachine". Tik op +5 minuten, +een kwartier enzovoort
+// en zie de klok vooruit (of terug) draaien.
+function toonTijdUitleg() {
+  let nu = 3 * 60 + 45;
+  const knoppen = [-60, -30, -15, -5, 5, 15, 30, 60];
+  const knopTekst = (d) => `${d > 0 ? '+' : '−'} ${{ 5: '5 min', 15: 'kwartier', 30: 'half uur', 60: '1 uur' }[Math.abs(d)]}`;
+
+  scherm(`
+    <header class="kop">
+      <button class="rond-knop" id="terug" aria-label="Terug">←</button>
+      <h1>📖 De tijdmachine</h1>
+    </header>
+    <main class="uitleg">
+      <div class="klok-opdracht">
+        ${klokSvg()}
+        <div class="uitleg-paneel">
+          <p class="tijd-groot" id="tijd-woorden"></p>
+          <div id="digiklok"></div>
+          <p class="uitleg-zin" id="som-zin">Tik op een knop. De klok draait mee!</p>
+        </div>
+      </div>
+      <div class="machine-knoppen">
+        ${knoppen.map((d) => `<button class="min-knop ${d < 0 ? 'terug' : ''}" data-d="${d}">${knopTekst(d)}</button>`).join('')}
+      </div>
+      <p class="klein midden-tekst">💡 Een kwartier is een kwart rondje van de lange wijzer. Een half uur is een half rondje. Een uur is een heel rondje, en dan schuift de korte wijzer één cijfer verder.</p>
+    </main>
+  `);
+  const svg = $('.klok');
+  function teken() {
+    const t = tijdUit(nu);
+    $('#tijd-woorden').textContent = tijdInWoorden(t.u, t.m);
+    $('#digiklok').innerHTML = digiklokHtml(digiTekst(t, false), 'middel');
+  }
+  const b = tijdUit(nu);
+  zetWijzers(svg, b.u, b.m);
+  teken();
+  $$('[data-d]').forEach((k) => {
+    k.onclick = () => {
+      const d = Number(k.dataset.d);
+      const oud = tijdUit(nu);
+      geluid.tik();
+      animeerTijd(svg, nu, d, 0);
+      nu = ((nu + d) % 720 + 720) % 720;
+      const n = tijdUit(nu);
+      $('#som-zin').innerHTML = `<b>${tijdInWoorden(oud.u, oud.m)}</b> ${d > 0 ? '+' : '−'} ${duurWoord(d)} = <b>${tijdInWoorden(n.u, n.m)}</b><br>${stappenUitleg(nu - d, d, false)}`;
+      teken();
+    };
+  });
+  $('#terug').onclick = () => toonModule('tijd');
+}
+
+// De klokmodules aanmelden
+MODULES.analoog = { naam: '🕒 Wijzerklok', reeksen: reeksenVoor('analoog'), vraag: toonKlokVraag, terug: toonKlokLezen };
+MODULES.digitaal = { naam: '🔢 Digitaal', reeksen: reeksenVoor('digitaal'), vraag: toonKlokVraag, terug: toonKlokLezen };
+MODULES.mix = { naam: '🔀 Mix', reeksen: reeksenVoor('mix'), vraag: toonKlokVraag, terug: toonKlokLezen };
+MODULES.tijd = {
+  naam: '⏱️ Tijdrekenen', reeksen: TIJD_REEKSEN, vraag: toonTijdVraag,
+  uitleg: toonTijdUitleg, uitlegNaam: 'de tijdmachine', terug: toonKlokMenu,
+};
+
+
 /* ---------- 8. Ouderschermen ---------- */
 
 // Een som die jonge kinderen nog niet uit hun hoofd weten, als "slot"
@@ -1982,16 +2109,23 @@ function gekozenWaarden(groep) {
   return $$(`[data-groep="${groep}"] .chip.aan`).map((c) => c.dataset.waarde);
 }
 
-// Overzicht voor ouders: beste score per klokreeks
-function klokVoortgangHtml(p) {
-  const regels = ['analoog', 'digitaal', 'mix', 'tijd'].map((soort) => {
-    const scores = reeksenVoor(soort)
-      .map((r) => ({ r, s: p.klokScores[reeksSleutel(soort, r)] }))
-      .filter((x) => x.s !== undefined)
-      .map((x) => `${x.r.id}: ${x.s}/10`);
-    return scores.length ? `<p class="klein"><b>${SOORT_NAAM[soort]}</b> · reeks ${scores.join(' · ')}</p>` : '';
+// Overzicht voor ouders: beste score per oefenreeks, voor alle modules
+function voortgangHtml(p) {
+  const regels = Object.entries(MODULES).map(([sleutel, mod]) => {
+    const scores = Object.entries(p.scores)
+      .filter(([k]) => k.startsWith(sleutel + '-'))
+      .map(([k, s]) => {
+        const [id, extra] = k.slice(sleutel.length + 1).split('-');
+        const prov = extra && typeof TOPO !== 'undefined' ? TOPO.provincies.find((x) => x.code === extra) : null;
+        return { id: Number(id), tekst: `${id}${prov ? ` (${prov.naam})` : ''}: ${s}/10` };
+      })
+      .sort((a, b) => a.id - b.id)
+      .map((x) => x.tekst);
+    return scores.length ? `<p class="klein"><b>${mod.naam}</b> · reeks ${scores.join(' · ')}</p>` : '';
   }).join('');
-  return regels || '<p class="klein">Nog geen reeksen geoefend.</p>';
+  const diplomas = Object.keys(p.tafelDiploma).sort((a, b) => a - b);
+  const tafels = diplomas.length ? `<p class="klein"><b>✖️ Tafeldiploma's</b> · ${diplomas.join(', ')}</p>` : '';
+  return (regels + tafels) || '<p class="klein">Nog geen reeksen geoefend.</p>';
 }
 
 function toonProfielBewerken(id) {
@@ -2018,25 +2152,10 @@ function toonProfielBewerken(id) {
     </section>
 
     <section class="paneel">
-      <h2>🧮 Rekenen</h2>
-      <span class="veld-label">Soorten sommen</span>
-      ${chipsHtml('soorten', 'meer', [
-        { waarde: '+', tekst: '+ plus' },
-        { waarde: '-', tekst: '− min' },
-        { waarde: 'x', tekst: '× keer' },
-        { waarde: ':', tekst: ': delen' },
-      ], p.rekenen.soorten)}
-      <span class="veld-label">Plus en min tot</span>
-      ${chipsHtml('tot', 'een', [10, 20, 50, 100].map((t) => ({ waarde: String(t), tekst: t })), [String(p.rekenen.tot)])}
-      <span class="veld-label">Tafels (voor keer- en deelsommen en "Tafels door elkaar")</span>
-      ${chipsHtml('tafels', 'meer', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) => ({ waarde: String(t), tekst: t })), p.rekenen.tafels.map(String))}
-    </section>
-
-    <section class="paneel">
-      <h2>🕒 Klokkijken</h2>
-      <p class="klein">Bij klokkijken kiest het kind zelf een oefenreeks: van hele uren tot
-        de 24-uursklok. De reeks waar het kind aan toe is, krijgt het label "Volgende".</p>
-      ${klokVoortgangHtml(p)}
+      <h2>📊 Voortgang</h2>
+      <p class="klein">Het kind kiest zelf een oefenreeks, van makkelijk naar moeilijk.
+        De reeks waar het kind aan toe is, krijgt het label "Volgende".</p>
+      ${voortgangHtml(p)}
     </section>
 
     ${bestaand ? `
@@ -2069,18 +2188,12 @@ function toonProfielBewerken(id) {
 
   $('#opslaan').onclick = () => {
     const naam = $('#naam').value.trim();
-    const soorten = gekozenWaarden('soorten');
-    const tafels = gekozenWaarden('tafels').map(Number);
-    const fout = !naam ? 'Vul een naam in.'
-      : !soorten.length ? 'Kies minstens één soort som.'
-      : (soorten.includes('x') || soorten.includes(':')) && !tafels.length ? 'Kies minstens één tafel.'
-      : '';
+    const fout = !naam ? 'Vul een naam in.' : '';
     if (fout) { $('#melding').textContent = fout; window.scrollTo(0, document.body.scrollHeight); return; }
 
     p.naam = naam;
     p.avatar = gekozenWaarden('avatar')[0] || p.avatar;
     p.kleur = gekozenWaarden('kleur')[0] || p.kleur;
-    p.rekenen = { soorten, tot: Number(gekozenWaarden('tot')[0]) || 20, tafels: tafels.sort((a, b) => a - b) };
 
     if (bestaand) Object.assign(bestaand, p);
     else data.profielen.push(p);
@@ -2090,10 +2203,10 @@ function toonProfielBewerken(id) {
 
   if (bestaand) {
     $('#sterren-nul').onclick = () => {
-      if (!confirm(`Alle sterren, tafeldiploma's en klokscores van ${bestaand.naam} op 0 zetten?`)) return;
+      if (!confirm(`Alle sterren, tafeldiploma's en scores van ${bestaand.naam} op 0 zetten?`)) return;
       bestaand.sterren = 0;
       bestaand.tafelDiploma = {};
-      bestaand.klokScores = {};
+      bestaand.scores = {};
       bewaar();
       toonOuderScherm();
     };
@@ -2107,9 +2220,10 @@ function toonProfielBewerken(id) {
 }
 
 
-/* ---------- 9. Opstarten ---------- */
+/* ---------- 9. Opstarten ----------
+   Pas starten als alle bestanden (ook de modules) geladen zijn. */
 
-toonStart();
+window.addEventListener('DOMContentLoaded', toonStart);
 
 // De "service worker" zorgt dat de app ook zonder internet werkt
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
