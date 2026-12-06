@@ -259,13 +259,15 @@ button {
 .klok .telboog.voor     { fill: #ff5d8f; }
 
 .uitleg { display: flex; flex-direction: column; gap: 20px; flex: 1; justify-content: center; }
-.uitleg .klok { width: min(48vh, 82vw, 380px); }
-.uitleg-paneel { display: grid; gap: 12px; max-width: 400px; }
-.tijd-groot { font-size: clamp(32px, 5vw, 44px); font-weight: 800; }
+.uitleg .klok { width: min(44vh, 82vw, 360px); }
+.uitleg-paneel { display: grid; gap: 10px; max-width: 460px; }
+.tijd-groot { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; }
 .tijd-digitaal { font-size: 30px; font-weight: 800; color: var(--zacht); }
-.uitleg-zin { font-size: 21px; font-weight: 600; line-height: 1.4; color: var(--tekst); }
+.uitleg-zin { font-size: 19px; font-weight: 600; line-height: 1.35; color: var(--tekst); }
 .melding .uitleg-zin { margin-top: 6px; font-size: 18px; max-width: 640px; color: var(--zacht); }
-.uur-kiezer { display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 700; }
+.uur-kiezer { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; flex-wrap: wrap; }
+.uur-kiezer span { white-space: nowrap; }
+.uur-kiezer .rond-knop { width: 50px; height: 50px; font-size: 22px; }
 
 .minuut-groepen { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .groep { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 18px; background: #f3ede2; }
@@ -285,6 +287,118 @@ button {
 }
 .min-knop.aan { background: var(--tekst); color: #fff; }
 .min-knop:active { transform: translateY(2px); box-shadow: none; }
+
+/* ---------- Digitale klok ---------- */
+.digiklok {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(64px, 11vw, 112px);
+  font-weight: 700;
+  letter-spacing: .03em;
+  line-height: 1.1;
+  color: #7cffb2;
+  background: #1f2430;
+  padding: 14px 34px;
+  border-radius: 26px;
+  box-shadow: inset 0 0 0 6px #343b4d, 0 6px 0 rgba(0, 0, 0, .2);
+}
+.digiklok.middel { font-size: 52px; padding: 8px 24px; border-radius: 18px; }
+.digiklok.invoer { font-size: clamp(56px, 9vw, 84px); padding: 10px 28px; }
+.digiklok .vak { display: inline-block; min-width: 1.2ch; text-align: center; border-bottom: 6px solid transparent; }
+.digiklok .vak.actief { border-color: #7cffb2; }
+.digiklok.goed { color: #fff; background: var(--goed); box-shadow: 0 6px 0 var(--goed-donker); }
+.digiklok.fout { color: #fff; background: var(--fout); box-shadow: 0 6px 0 var(--fout-donker); }
+.digi-icoon { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 54px; padding: 14px 0; }
+
+.onderwerpen.drie { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+.vraag-kolom, .invoer-kolom { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.invoer-kolom .melding { min-height: 30px; font-size: 22px; }
+.opdracht-digi { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; }
+.dagdeel { font-size: 26px; font-weight: 800; }
+
+.toetsen.tijd { max-width: 360px; }
+.toetsen.tijd .toets { height: 62px; font-size: 30px; }
+.toets.breed { grid-column: span 3; }
+.toets.dubbelepunt { color: var(--accent-donker); }
+
+.met-klok { display: flex; align-items: center; justify-content: center; gap: 18px; text-align: left; }
+.mini-klok .klok { width: 130px; flex: none; }
+
+.klein-schakel { font-size: 18px; color: var(--zacht); }
+
+/* ---------- Tafels ---------- */
+.midden-tekst { text-align: center; }
+.tafel-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+  flex: 1;
+  align-content: center;
+}
+.tafel-knop {
+  position: relative;
+  background: #a66bff;
+  color: #fff;
+  border-radius: 24px;
+  padding: 18px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 6px 0 #7d45d6;
+}
+.tafel-knop:active { transform: translateY(3px); box-shadow: none; }
+.tafel-getal { font-size: 52px; font-weight: 800; line-height: 1; }
+.tafel-naam { font-size: 17px; font-weight: 700; opacity: .9; }
+.medaille { position: absolute; top: -10px; right: -6px; font-size: 34px; }
+
+.tafel-uitleg { flex: 1; display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.tafel-rijen { display: grid; gap: 8px; width: 230px; }
+.tafel-rij {
+  text-align: left;
+  padding: 8px 16px;
+  border-radius: 14px;
+  background: var(--kaart);
+  font-size: 24px;
+  font-weight: 700;
+  box-shadow: 0 3px 0 var(--rand);
+}
+.tafel-rij.aan { background: #a66bff; color: #fff; box-shadow: 0 3px 0 #7d45d6; }
+.tafel-beeld {
+  flex: 1;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  background: var(--kaart);
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 4px 0 var(--rand);
+}
+.tafel-som { font-size: 52px; font-weight: 800; }
+.groepjes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 600px; }
+.groepje {
+  display: grid;
+  grid-template-columns: repeat(5, 22px);
+  gap: 5px;
+  padding: 9px;
+  border-radius: 12px;
+  background: #f1e9ff;
+  border: 3px solid #d9c6ff;
+  align-content: start;
+}
+.stipje { width: 22px; height: 22px; border-radius: 50%; background: #a66bff; }
+.diploma { font-size: 30px !important; font-weight: 800; color: #7d45d6; }
+
+@media (max-width: 700px) {
+  .tafel-grid { grid-template-columns: repeat(3, 1fr); }
+}
 
 /* ---------- Resultaat en welkom ---------- */
 .groot-emoji { font-size: 110px; line-height: 1; }
