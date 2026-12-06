@@ -250,11 +250,15 @@ function toonKlokMenu() {
       <button class="onderwerp" id="oefenen" style="--kleur:#ff8a3d">
         <span class="groot">✏️</span>Oefenen
       </button>
+      <button class="onderwerp" id="tijdrekenen" style="--kleur:#a66bff">
+        <span class="groot">⏱️</span>Tijdrekenen
+      </button>
     </div>
   `);
   $('#terug').onclick = toonMenu;
   $('#uitleg').onclick = toonKlokUitleg;
   $('#oefenen').onclick = toonKlokSoortKeuze;
+  $('#tijdrekenen').onclick = () => toonKlokReeksen('tijd');
 }
 
 // Tussenstap bij oefenen: wijzerklok, digitale klok of allebei door elkaar
@@ -282,7 +286,7 @@ function toonKlokSoortKeuze() {
   });
 }
 
-const SOORT_NAAM = { analoog: '🕒 Wijzerklok', digitaal: '🔢 Digitaal', mix: '🔀 Mix' };
+const SOORT_NAAM = { analoog: '🕒 Wijzerklok', digitaal: '🔢 Digitaal', mix: '🔀 Mix', tijd: '⏱️ Tijdrekenen' };
 
 // Kies een oefenreeks. De eerste reeks die nog niet goed genoeg ging, krijgt het label "Volgende".
 function toonKlokReeksen(soort) {
@@ -291,7 +295,7 @@ function toonKlokReeksen(soort) {
 
   const kaarten = reeksen.map((r) => {
     const beste = huidig.klokScores[reeksSleutel(soort, r)];
-    const voorbeeld = soort === 'analoog' ? r.woord : r.digi;
+    const voorbeeld = r.voorbeeld || (soort === 'analoog' ? r.woord : r.digi);
     const status = beste === 10 ? '🏅 10/10'
       : beste !== undefined ? `Beste: ${beste}/10`
       : '';
@@ -300,7 +304,7 @@ function toonKlokReeksen(soort) {
         <span class="reeks-nr">${r.id}</span>
         <span class="reeks-tekst">
           <span class="reeks-naam">${r.naam}</span>
-          <span class="reeks-voorbeeld ${soort === 'analoog' ? '' : 'mono'}">${voorbeeld}</span>
+          <span class="reeks-voorbeeld ${soort === 'analoog' || r.voorbeeld ? '' : 'mono'}">${voorbeeld}</span>
         </span>
         <span class="reeks-status">${r === volgende ? '<span class="label-volgende">Volgende!</span>' : ''}${status}</span>
       </button>`;
@@ -315,9 +319,9 @@ function toonKlokReeksen(soort) {
     <p class="klein midden-tekst">Kies een reeks. Begin bovenaan en werk naar beneden. Haal je 8 of meer goed, dan ben je klaar voor de volgende!</p>
     <div class="reeksen">${kaarten}</div>
   `);
-  $('#terug').onclick = toonKlokSoortKeuze;
+  $('#terug').onclick = soort === 'tijd' ? toonKlokMenu : toonKlokSoortKeuze;
   $$('.reeks').forEach((k) => {
-    k.onclick = () => startRonde('klok', { klokSoort: soort, reeks: KLOK_REEKSEN.find((r) => r.id === Number(k.dataset.id)) });
+    k.onclick = () => startRonde('klok', { klokSoort: soort, reeks: reeksen.find((r) => r.id === Number(k.dataset.id)) });
   });
 }
 
@@ -742,6 +746,7 @@ function reeksTijd(reeks, met24) {
 
 // De wijzerklok kent geen 24-uursklok, dus daar alleen de eerste vijf reeksen
 function reeksenVoor(soort) {
+  if (soort === 'tijd') return TIJD_REEKSEN;
   return soort === 'analoog' ? KLOK_REEKSEN.filter((r) => !r.met24) : KLOK_REEKSEN;
 }
 
@@ -1098,6 +1103,7 @@ const KLOK_VRAAGSOORTEN = {
 };
 
 function toonKlokVraag() {
+  if (ronde.klokSoort === 'tijd') return toonTijdVraag();
   const niveau = ronde.reeks;
   const lijst = KLOK_VRAAGSOORTEN[ronde.klokSoort] || KLOK_VRAAGSOORTEN.analoog;
   const soort = lijst[(ronde.nr - 1) % lijst.length];
@@ -1190,16 +1196,16 @@ function klokKiezen(t, niveau, digitaal) {
 }
 
 // "Typ de tijd zoals op een digitale klok" — vanaf een wijzerklok of vanaf woorden
-function klokTypen(t, bron) {
+function klokTypen(t, bron, extra = {}) {
   const d = dagdeel(t.h);
   const dagdeelRegel = t.met24 ? `<p class="dagdeel">${d.emoji} Het is ${d.deel}.</p>` : '';
-  const vraag = bron === 'wijzerklok'
+  const vraag = extra.vraagHtml || (bron === 'wijzerklok'
     ? `<div class="vraag-kolom">
          <p class="opdracht">Hoe laat is het op een digitale klok?</p>
          ${klokSvg()}
          ${dagdeelRegel}
        </div>`
-    : `<p class="opdracht">Typ de tijd zoals op een digitale klok:<br><b>${woorden(t, t.met24)}</b></p>`;
+    : `<p class="opdracht">Typ de tijd zoals op een digitale klok:<br><b>${woorden(t, t.met24)}</b></p>`);
 
   scherm(`
     ${rondeKop()}
@@ -1218,6 +1224,7 @@ function klokTypen(t, bron) {
   `);
   koppelStop();
   if (bron === 'wijzerklok') zetWijzers($('.klok'), t.u, t.m);
+  if (extra.klaarGezet) extra.klaarGezet();
 
   let uur = '';
   let min = '';
@@ -1253,13 +1260,16 @@ function klokTypen(t, bron) {
     geluid.fout();
     $('.digiklok.invoer').classList.add('fout', 'schud');
     const metKlok = bron === 'woorden';
-    $('#melding').innerHTML = `
+    if (extra.foutHtml) {
+      $('#melding').innerHTML = extra.foutHtml();
+      extra.naFout?.();
+    } else $('#melding').innerHTML = `
       <div class="${metKlok ? 'met-klok' : ''}">
         ${metKlok ? miniKlokHtml() : ''}
         <div><span class="fout-tekst">Het is <b>${juist}</b>.</span>
         <p class="uitleg-zin">${uitlegDigitaal(t, t.met24)}</p></div>
       </div>`;
-    if (metKlok) zetMiniKlok(t);
+    if (metKlok && !extra.foutHtml) zetMiniKlok(t);
     // Toetsen grijs laten staan (zodat het scherm niet verspringt); de ✓ wordt "Verder"
     $$('.toets').forEach((k) => k.classList.add('uit'));
     toonVerder($('.toets.ok'));
@@ -1401,6 +1411,454 @@ function klokZetten(t, niveau, digitaal) {
 }
 
 
+/* ---------- 7b. Tijdrekenen ----------
+   "Het is nu kwart voor vier. Hoe laat is het over een half uur?"
+   Tijden rekenen we in minuten vanaf middernacht (0 t/m 1439). */
+
+const TIJD_REEKSEN = [
+  { id: 1, naam: 'Uren erbij', voorbeeld: '3 uur, over 2 uur?' },
+  { id: 2, naam: 'Kwartier en half uur erbij', voorbeeld: 'half 4, over een kwartier?' },
+  { id: 3, naam: 'Over het hele uur heen', voorbeeld: 'kwart voor 4, over een half uur?' },
+  { id: 4, naam: 'Per 5 minuten', voorbeeld: '3:40, over 25 minuten?' },
+  { id: 5, naam: 'Terugrekenen', voorbeeld: '4:15, een half uur geleden?' },
+  { id: 6, naam: 'Hoe lang duurt het?', voorbeeld: 'van 3:15 tot 4:00' },
+  { id: 7, naam: '24-uur: over middernacht', voorbeeld: '22:30, over 3 uur?', met24: true },
+];
+
+// Minuten sinds middernacht → tijd-object { u, m, h }
+function tijdUit(s) {
+  s = ((s % 1440) + 1440) % 1440;
+  const h = Math.floor(s / 60);
+  return { u: h % 12, m: s % 60, h };
+}
+
+const minWoord = (n) => `${n} ${n === 1 ? 'minuut' : 'minuten'}`;
+
+// 90 → "anderhalf uur", 75 → "1 uur en een kwartier"
+function duurWoord(min) {
+  min = Math.abs(min);
+  if (min === 15) return 'een kwartier';
+  if (min === 30) return 'een half uur';
+  if (min === 45) return 'drie kwartier';
+  if (min === 90) return 'anderhalf uur';
+  const u = Math.floor(min / 60);
+  const m = min % 60;
+  const mDeel = m === 15 ? 'een kwartier' : m === 30 ? 'een half uur' : minWoord(m);
+  if (!u) return mDeel;
+  return m ? `${u} uur en ${mDeel}` : `${u} uur`;
+}
+
+// Kleine verhaaltjes, zodat het voelt als iets uit hun eigen dag.
+// S = begintijd, D = hoe lang, E = eindtijd
+const VERHAAL_VOORUIT = [
+  (S, D) => `🎬 De film begint om <b>${S}</b>. Hij duurt <b>${D}</b>. Hoe laat is de film afgelopen?`,
+  (S, D) => `🏊 Je gaat om <b>${S}</b> zwemmen. Je zwemt <b>${D}</b>. Hoe laat ben je klaar?`,
+  (S, D) => `🎂 De taart gaat om <b>${S}</b> de oven in. Hij moet <b>${D}</b> bakken. Hoe laat is de taart klaar?`,
+  (S, D) => `⚽ De training begint om <b>${S}</b> en duurt <b>${D}</b>. Hoe laat is de training afgelopen?`,
+  (S, D) => `🍝 Het is <b>${S}</b>. Over <b>${D}</b> gaan we eten. Hoe laat eten we?`,
+];
+const VERHAAL_TERUG = [
+  (S, D) => `🏫 Je moet om <b>${S}</b> op school zijn. Fietsen duurt <b>${D}</b>. Hoe laat moet je weggaan?`,
+  (S, D) => `🎉 Het feestje begint om <b>${S}</b>. De reis duurt <b>${D}</b>. Hoe laat moet je vertrekken?`,
+  (S, D) => `📺 Het programma was om <b>${S}</b> afgelopen. Het duurde <b>${D}</b>. Hoe laat begon het?`,
+];
+const VERHAAL_24 = [
+  (S, D) => `✈️ Het vliegtuig vertrekt om <b>${S}</b> en vliegt <b>${D}</b>. Hoe laat landt het?`,
+  (S, D) => `🚂 De nachttrein vertrekt om <b>${S}</b> en rijdt <b>${D}</b>. Hoe laat komt hij aan?`,
+  (S, D) => `🎆 Het is <b>${S}</b>. Het vuurwerk begint over <b>${D}</b>. Hoe laat begint het vuurwerk?`,
+];
+const VERHAAL_DUUR = [
+  (S, E) => `🎬 De film begint om <b>${S}</b> en is om <b>${E}</b> afgelopen. Hoe lang duurt de film?`,
+  (S, E) => `🚗 We vertrekken om <b>${S}</b> en komen om <b>${E}</b> aan. Hoe lang duurt de reis?`,
+  (S, E) => `🛝 Je gaat om <b>${S}</b> naar de speeltuin en bent om <b>${E}</b> weer thuis. Hoe lang was je weg?`,
+];
+
+const vijfTal = () => rnd(0, 11) * 5;
+
+/* Maakt een vraag voor reeks r:
+   { start, delta (minuten, negatief = terug), vorm: 'zet' | 'typ' | 'duur', met24, tekst } */
+function maakTijdVraag(r, nr) {
+  let start, delta, vorm = 'zet', verhaalKans = 0, alsWoord = true;
+  const wissel = nr % 2 ? 'zet' : 'typ';
+  const uur = rnd(0, 11) * 60;
+
+  switch (r.id) {
+    case 1:
+      start = uur + kies([0, 0, 30]);
+      delta = rnd(1, 3) * 60;
+      break;
+    case 2: {
+      const m = kies([0, 15, 30]);
+      start = uur + m;
+      delta = kies({ 0: [15, 30, 45], 15: [15, 30], 30: [15] }[m]);
+      break;
+    }
+    case 3: {
+      const m = kies([30, 45, 45, 15]);
+      start = uur + m;
+      delta = kies({ 15: [45, 60 + 45], 30: [30, 45, 90], 45: [15, 30, 45, 60 + 15, 90] }[m]);
+      verhaalKans = 0.3;
+      break;
+    }
+    case 4: {
+      const m = vijfTal();
+      start = uur + m;
+      const alle = Array.from({ length: 11 }, (_, i) => (i + 1) * 5);
+      const over = alle.filter((d) => m + d > 60);       // over het hele uur heen
+      const binnen = alle.filter((d) => m + d <= 60);
+      delta = kies(over.length && (Math.random() < 0.6 || !binnen.length) ? over : binnen);
+      if (Math.random() < 0.2) delta += 60;
+      vorm = wissel; alsWoord = false; verhaalKans = 0.3;
+      break;
+    }
+    case 5: {
+      const m = vijfTal();
+      start = uur + m;
+      const d = Math.random() < 0.5 ? kies([15, 30, 45, 60, 90]) : rnd(1, 11) * 5;
+      delta = -d;
+      vorm = wissel; alsWoord = false; verhaalKans = 0.4;
+      break;
+    }
+    case 6:
+      start = uur + (Math.random() < 0.5 ? kies([0, 15, 30, 45]) : vijfTal());
+      delta = kies([15, 30, 45, 60, 90, 120, 10, 20, 25, 40, 50, 75]);
+      vorm = 'duur'; verhaalKans = 0.4;
+      break;
+    default: {                                         // 7: 24-uursklok
+      const h = Math.random() < 0.4 ? rnd(19, 23) : rnd(0, 23);
+      start = h * 60 + kies([0, 0, 15, 30, 30, 45, 10, 20, 40, 50]);
+      const kans = Math.random();
+      if (kans < 0.12) delta = 24 * 60;                // strikvraag: zelfde tijd, alleen morgen
+      else if (kans < 0.22) delta = 12 * 60;
+      else delta = rnd(1, 9) * 60 + kies([0, 0, 0, 15, 30, 45]);
+      vorm = 'typ'; alsWoord = false; verhaalKans = delta < 12 * 60 ? 0.3 : 0;
+    }
+  }
+
+  const met24 = !!r.met24;
+  const tijdTekst = (s) => {
+    const t = tijdUit(s);
+    return alsWoord ? tijdInWoorden(t.u, t.m) : digiTekst(t, met24);
+  };
+  const S = tijdTekst(start);
+  const D = duurWoord(delta);
+  let tekst;
+  if (Math.random() < verhaalKans) {
+    if (vorm === 'duur') tekst = kies(VERHAAL_DUUR)(S, tijdTekst(start + delta));
+    else tekst = kies(met24 ? VERHAAL_24 : delta > 0 ? VERHAAL_VOORUIT : VERHAAL_TERUG)(S, D);
+  } else if (vorm === 'duur') {
+    tekst = `Van <b>${S}</b> tot <b>${tijdTekst(start + delta)}</b>. Hoe lang is dat?`;
+  } else if (delta > 0) {
+    tekst = `Het is nu <b>${S}</b>. Hoe laat is het <b>over ${D}</b>?`;
+  } else {
+    tekst = `Het is nu <b>${S}</b>. Hoe laat was het <b>${D} geleden</b>?`;
+  }
+  return { start, delta, vorm, met24, tekst };
+}
+
+// De uitleg in stapjes: eerst de hele uren, dan de minuten (over het hele uur heen in twee stappen)
+function stappenUitleg(start, delta, met24) {
+  const fmt = (s) => digiTekst(tijdUit(s), met24);
+  if (delta && delta % 1440 === 0) {
+    return '24 uur is een hele dag. Dan is het precies dezelfde tijd, alleen morgen! 🌅';
+  }
+  const vooruit = delta > 0;
+  const abs = Math.abs(delta);
+  const u = Math.floor(abs / 60);
+  const m = abs % 60;
+  const regels = [];
+  let s = start;
+  if (u) {
+    const s2 = s + (vooruit ? 1 : -1) * u * 60;
+    regels.push(`${u} uur ${vooruit ? 'later' : 'eerder'}: het uur gaat ${u} ${vooruit ? 'verder' : 'terug'}, de minuten blijven hetzelfde. ${fmt(s)} → <b>${fmt(s2)}</b>`);
+    const h1 = Math.floor(s / 60) % 24;
+    if (met24 && vooruit && h1 + u >= 24) {
+      regels.push(`🌙 ${h1} + ${u} = ${h1 + u}. Na 24 uur begint een nieuwe dag bij 0: ${h1 + u} − 24 = ${h1 + u - 24}.`);
+    }
+    s = s2;
+  }
+  if (m) {
+    const mNu = ((s % 60) + 60) % 60;
+    if (vooruit && mNu + m > 60) {
+      const tot = 60 - mNu;
+      regels.push(`Eerst ${minWoord(tot)} naar het hele uur: ${fmt(s)} → ${fmt(s + tot)}`);
+      regels.push(`Dan nog ${minWoord(m - tot)} erbij: → <b>${fmt(s + m)}</b>`);
+    } else if (!vooruit && m > mNu && mNu > 0) {
+      regels.push(`Eerst ${minWoord(mNu)} terug naar het hele uur: ${fmt(s)} → ${fmt(s - mNu)}`);
+      regels.push(`Dan nog ${minWoord(m - mNu)} terug: → <b>${fmt(s - m)}</b>`);
+    } else {
+      regels.push(`${minWoord(m)} ${vooruit ? 'erbij' : 'eraf'}: ${fmt(s)} → <b>${fmt(s + (vooruit ? m : -m))}</b>`);
+    }
+  }
+  if (met24 && vooruit && start + delta >= 1440 && !regels.some((r) => r.startsWith('🌙'))) {
+    regels.push('🌙 Na 23:59 begint een nieuwe dag, bij 00:00.');
+  }
+  return regels.join('<br>');
+}
+
+// "Hoe lang duurt het?" in stapjes: naar het hele uur, hele uren, en de rest
+function duurUitleg(start, d) {
+  const fmt = (s) => digiTekst(tijdUit(s), false);
+  const regels = [];
+  let s = start;
+  const mNu = s % 60;
+  if (mNu && mNu + d > 60) {
+    regels.push(`Van ${fmt(s)} tot ${fmt(s + 60 - mNu)} is ${minWoord(60 - mNu)}.`);
+    s += 60 - mNu;
+  }
+  const eind = start + d;
+  const heleUren = Math.floor((eind - s) / 60);
+  if (heleUren) {
+    regels.push(`Van ${fmt(s)} tot ${fmt(s + heleUren * 60)} is ${heleUren} uur.`);
+    s += heleUren * 60;
+  }
+  if (eind > s) regels.push(`Van ${fmt(s)} tot ${fmt(eind)} is ${minWoord(eind - s)}.`);
+  if (regels.length > 1) regels.push(`Samen: <b>${duurWoord(d)}</b>.`);
+  else regels[0] = regels[0].replace(/is (.*)\.$/, `is <b>${duurWoord(d)}</b>.`);
+  return regels.join('<br>');
+}
+
+/* Laat de klok zelf meedraaien van de begintijd naar het antwoord.
+   Het stuk dat de lange wijzer aflegt kleurt mee. */
+function animeerTijd(svg, start, delta) {
+  svg.classList.remove('animeer');
+  let pad = $('.verstreken', svg);
+  if (!pad) {
+    pad = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pad.setAttribute('class', 'verstreken');
+    $('.plaat', svg).after(pad);
+  }
+  const zet = (s) => { const t = tijdUit(s); zetWijzers(svg, t.u, t.m); };
+  const stappen = Math.min(30, Math.max(6, Math.abs(delta) / 5));
+  let i = 0;
+  zet(start);
+  pad.setAttribute('d', '');
+  straks(() => herhaal(() => {
+    if (i >= stappen) return;
+    i++;
+    const d = Math.round((delta * i) / stappen);
+    const nu = start + d;
+    zet(nu);
+    const rest = Math.abs(d) % 60;
+    const a1 = ((((Math.min(start, nu) % 60) + 60) % 60)) * 6;
+    pad.setAttribute('d', rest ? taartPunt(a1, a1 + rest * 6) : '');
+  }, 110), 400);
+}
+
+const nogEensKnop = '<button class="knop klein tweede" id="nog-eens">🔁 Laat nog eens zien</button>';
+
+function toonTijdVraag() {
+  let q;
+  do {
+    q = maakTijdVraag(ronde.reeks, ronde.nr);
+  } while (`${q.start}/${q.delta}` === ronde.vorige);
+  ronde.vorige = `${q.start}/${q.delta}`;
+
+  if (q.vorm === 'zet') tijdZetten(q);
+  else if (q.vorm === 'typ') tijdTypen(q);
+  else tijdDuur(q);
+}
+
+// Een hint na de eerste foute poging bij het zetten
+function tijdHint(q, staat) {
+  const doel = tijdUit(q.start + q.delta);
+  const vooruit = q.delta > 0;
+  const abs = Math.abs(q.delta);
+  const u = Math.floor(abs / 60);
+  const m = abs % 60;
+  const kant = vooruit ? 'verder' : 'terug';
+  if (staat.m !== doel.m) {
+    if (!m) return 'Bij hele uren blijft de lange wijzer staan waar hij was. Alleen de korte wijzer gaat verder.';
+    const stuk = m === 15 ? 'een kwart rondje (3 cijfers)'
+      : m === 30 ? 'een half rondje (6 cijfers)'
+      : m === 45 ? 'driekwart rondje (9 cijfers)'
+      : `${m / 5} ${m === 5 ? 'cijfer' : 'cijfers'} (elk cijfer is 5 minuten)`;
+    const uitgesplitst = u && !duurWoord(abs).includes(' en ') ? `${duurWoord(abs)} is ${u} uur en ${duurWoord(m)}. ` : '';
+    return `${uitgesplitst}Kijk naar de lange wijzer. Bij ${duurWoord(m)} gaat die ${stuk} ${kant}.`
+      + (u ? ` En daarna nog ${u} uur ${kant} met de korte wijzer.` : '');
+  }
+  const startM = ((q.start % 60) + 60) % 60;
+  const overDe12 = vooruit ? startM + m >= 60 : m > startM;
+  let tip = 'De lange wijzer staat goed! Kijk nu naar de korte wijzer.';
+  if (u) tip += ` Die gaat ${u} ${u === 1 ? 'cijfer' : 'cijfers'} ${kant}.`;
+  if (overDe12 && m) tip += ` Let op: de lange wijzer gaat voorbij de 12, dus de korte wijzer schuift ook een uur ${kant}.`;
+  return tip;
+}
+
+// Antwoord geven door de wijzers te verslepen. De klok begint op de begintijd.
+function tijdZetten(q) {
+  const begin = tijdUit(q.start);
+  const doel = tijdUit(q.start + q.delta);
+  const staat = { u: begin.u, m: begin.m, vast: false };
+
+  scherm(`
+    ${rondeKop()}
+    <main class="midden">
+      <p class="opdracht tijd-vraag">${q.tekst}</p>
+      <div class="klok-opdracht">
+        ${klokSvg()}
+        <div class="uitleg-wijzers">
+          <p class="klein">De klok staat op de begintijd. Draai de wijzers naar het antwoord.</p>
+          <p><span class="bol uur"></span>Korte wijzer = uren</p>
+          <p><span class="bol min"></span>Lange wijzer = minuten</p>
+          <button class="knop" id="check">Klaar ✓</button>
+          <button class="knop klein tweede" id="reset">↺ Terug naar begin</button>
+        </div>
+      </div>
+      <div class="melding" id="melding"></div>
+    </main>
+  `);
+  koppelStop();
+
+  const svg = $('.klok');
+  svg.classList.add('sleepbaar');
+  zetWijzers(svg, staat.u, staat.m);
+  maakSleepbaar(svg, staat, 5);
+
+  $('#reset').onclick = () => {
+    if (staat.vast) return;
+    staat.u = begin.u; staat.m = begin.m;
+    svg.classList.add('animeer');
+    zetWijzers(svg, staat.u, staat.m);
+    straks(() => svg.classList.remove('animeer'), 850);
+  };
+
+  let pogingen = 0;
+  const controleer = () => {
+    if (staat.vast) return;
+    const goed = staat.u === doel.u && staat.m === doel.m;
+    pogingen++;
+    if (!goed && pogingen === 1) {
+      geluid.fout();
+      $('#melding').innerHTML = `<span class="hint-tekst">Nog niet helemaal! Probeer het nog een keer.</span>
+        <p class="uitleg-zin">💡 ${tijdHint(q, staat)}</p>`;
+      svg.classList.add('schud');
+      straks(() => svg.classList.remove('schud'), 500);
+      $('#check').textContent = 'Nog een keer ✓';
+      return;
+    }
+    staat.vast = true;
+    svg.classList.remove('sleepbaar');
+    $('#reset').remove();
+    registreer(goed);
+    const juist = `${tijdInWoorden(doel.u, doel.m)} (${digiTekst(doel, false)})`;
+    if (goed) {
+      geluid.goed();
+      $('#melding').innerHTML = `<span class="goed-tekst">${kies(COMPLIMENTEN)} Het is ${juist}.</span>`;
+      $('#check').remove();
+      straks(volgendeVraag, 1400);
+      return;
+    }
+    geluid.fout();
+    $('#melding').innerHTML = `<span class="fout-tekst">Kijk mee! Het antwoord is <b>${juist}</b>.</span>
+      <p class="uitleg-zin">${stappenUitleg(q.start, q.delta, false)}</p>${nogEensKnop}`;
+    animeerTijd(svg, q.start, q.delta);
+    $('#nog-eens').onclick = () => animeerTijd(svg, q.start, q.delta);
+    toonVerder($('#check'));
+  };
+  $('#check').onclick = controleer;
+  window.onkeydown = (e) => { if (e.key === 'Enter') controleer(); };
+}
+
+// Antwoord intypen zoals op een digitale klok (hergebruikt het typscherm van klokkijken)
+function tijdTypen(q) {
+  const doel = tijdUit(q.start + q.delta);
+  doel.met24 = q.met24;
+  const beeld = q.met24
+    ? digiklokHtml(digiTekst(tijdUit(q.start), true), 'middel')
+    : klokSvg();
+  klokTypen(doel, 'tijd', {
+    vraagHtml: `<div class="vraag-kolom">
+        <p class="opdracht tijd-vraag">${q.tekst}</p>
+        ${beeld}
+        <p class="klein">Typ het antwoord zoals op een digitale klok.</p>
+      </div>`,
+    klaarGezet() {
+      if (!q.met24) { const b = tijdUit(q.start); zetWijzers($('.klok'), b.u, b.m); }
+    },
+    foutHtml: () => `
+      <span class="fout-tekst">Het antwoord is <b>${digiTekst(doel, q.met24)}</b>.</span>
+      <p class="uitleg-zin">${stappenUitleg(q.start, q.delta, q.met24)}</p>${q.met24 ? '' : nogEensKnop}`,
+    naFout() {
+      // De grote klok in de vraag draait mee naar het antwoord
+      if (q.met24) return;
+      const klok = $('.vraag-kolom .klok');
+      animeerTijd(klok, q.start, q.delta);
+      $('#nog-eens').onclick = () => animeerTijd(klok, q.start, q.delta);
+    },
+  });
+}
+
+// "Hoe lang duurt het?" — twee klokken, kies uit vier antwoorden
+function tijdDuur(q) {
+  const d = q.delta;
+  // Bij kwartieren alleen foute antwoorden in kwartieren, anders ook in stapjes van 5
+  const stapjes = d % 15 === 0 ? [15, 30, 60] : [5, 10, 15, 30, 60];
+  const kandidaten = husselen(stapjes.flatMap((x) => [d + x, d - x]))
+    .filter((x) => x > 0 && x !== d);
+  const gezien = new Set([duurWoord(d)]);
+  const fout = [];
+  for (const x of kandidaten) {
+    const w = duurWoord(x);
+    if (gezien.has(w)) continue;
+    gezien.add(w);
+    fout.push(w);
+    if (fout.length === 3) break;
+  }
+  const juist = duurWoord(d);
+  const opties = husselen([juist, ...fout]);
+
+  scherm(`
+    ${rondeKop()}
+    <main class="midden">
+      <p class="opdracht tijd-vraag">${q.tekst}</p>
+      <div class="duur-opdracht">
+        <div class="twee-klokken">
+          <figure>${klokSvg()}<figcaption>Begin</figcaption></figure>
+          <figure>${klokSvg()}<figcaption>Eind</figcaption></figure>
+        </div>
+        <div class="keuzes">
+          ${opties.map((o) => `<button class="keuze">${o}</button>`).join('')}
+        </div>
+      </div>
+      <div class="melding" id="melding"></div>
+    </main>
+  `);
+  koppelStop();
+  const [beginKlok, eindKlok] = $$('.klok');
+  const b = tijdUit(q.start);
+  const e = tijdUit(q.start + d);
+  zetWijzers(beginKlok, b.u, b.m);
+  zetWijzers(eindKlok, e.u, e.m);
+
+  let klaar = false;
+  $$('.keuze').forEach((knop) => {
+    knop.onclick = () => {
+      if (klaar) return;
+      klaar = true;
+      const goed = knop.textContent === juist;
+      registreer(goed);
+      if (goed) {
+        knop.classList.add('goed');
+        geluid.goed();
+        $('#melding').innerHTML = `<span class="goed-tekst">${kies(COMPLIMENTEN)}</span>`;
+        straks(volgendeVraag, 1200);
+        return;
+      }
+      knop.classList.add('fout', 'schud');
+      $$('.keuze').find((k) => k.textContent === juist).classList.add('goed');
+      geluid.fout();
+      $('#melding').innerHTML = `<span class="fout-tekst">Het duurt <b>${juist}</b>.</span>
+        <p class="uitleg-zin">${duurUitleg(q.start, d)}</p>${nogEensKnop}`;
+      // De eindklok draait vanaf de begintijd naar de eindtijd
+      animeerTijd(eindKlok, q.start, d);
+      $('#nog-eens').onclick = () => animeerTijd(eindKlok, q.start, d);
+      toonVerder();
+    };
+  });
+}
+
+
 /* ---------- 8. Ouderschermen ---------- */
 
 // Een som die jonge kinderen nog niet uit hun hoofd weten, als "slot"
@@ -1526,7 +1984,7 @@ function gekozenWaarden(groep) {
 
 // Overzicht voor ouders: beste score per klokreeks
 function klokVoortgangHtml(p) {
-  const regels = ['analoog', 'digitaal', 'mix'].map((soort) => {
+  const regels = ['analoog', 'digitaal', 'mix', 'tijd'].map((soort) => {
     const scores = reeksenVoor(soort)
       .map((r) => ({ r, s: p.klokScores[reeksSleutel(soort, r)] }))
       .filter((x) => x.s !== undefined)
