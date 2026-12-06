@@ -1,6 +1,6 @@
 # Leer-app
 
-Een eenvoudige oefen-app voor kinderen: **rekenen**, **klokkijken** en **topografie**.
+Een eenvoudige oefen-app voor kinderen: **rekenen**, **klokkijken**, **topografie** en **breinbrekers** (logica).
 Werkt in de browser en kan op een iPad als app op het beginscherm worden gezet.
 
 ## Bestanden
@@ -14,6 +14,8 @@ Werkt in de browser en kan op een iPad als app op het beginscherm worden gezet.
 | `procenten.js` | Breuken & procenten |
 | `topo.js` | Topografie van Nederland |
 | `topo-data.js` | De kaart van Nederland (provincies en plaatsen) |
+| `logica.js` | Breinbrekers: patronen, getallenreeksen, puzzelvakken, wat hoort er niet bij, analogieën, redeneren |
+| `spellen.js` | Breinbrekers: sudoku, robotje programmeren, codekraker |
 | `sw.js` | Zorgt dat de app ook offline werkt |
 | `manifest.webmanifest` | Naam en icoon voor "Zet op beginscherm" |
 | `icons/` | Het app-icoon |

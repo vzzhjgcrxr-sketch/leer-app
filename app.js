@@ -14,7 +14,8 @@
      9. Opstarten
    De andere modules staan in eigen bestanden:
      rekenen.js (sommen, deelsommen, getallenlijn, geld),
-     procenten.js (breuken & procenten), topo.js + topo-data.js (topografie).
+     procenten.js (breuken & procenten), topo.js + topo-data.js (topografie),
+     logica.js en spellen.js (breinbrekers).
 
    Opbouw voor het kind:  vak  →  module  →  modulescherm (uitleg + oefenreeksen)
    ========================================================= */
@@ -190,7 +191,7 @@ function toonWelkom() {
     <main class="midden welkom">
       <div class="groot-emoji">👋</div>
       <h1>Welkom bij de Leer-app!</h1>
-      <p>Hier oefen je met rekenen, klokkijken en topografie.</p>
+      <p>Hier oefen je met rekenen, klokkijken, topografie en breinbrekers.</p>
       <p class="klein">Voor ouders: stel eerst de kinderen in.</p>
       <button class="knop" id="instellen">Instellen</button>
     </main>
@@ -228,12 +229,14 @@ function toonMenu() {
       <button class="onderwerp" id="rekenen" style="--kleur:#4f8dff"><span class="groot">🧮</span>Rekenen</button>
       <button class="onderwerp" id="klok" style="--kleur:#ff8a3d"><span class="groot">🕒</span>Klokkijken</button>
       <button class="onderwerp" id="aardrijkskunde" style="--kleur:#2fb36d"><span class="groot">🌍</span>Aardrijkskunde</button>
+      <button class="onderwerp" id="breinbrekers" style="--kleur:#a66bff"><span class="groot">🧠</span>Breinbrekers</button>
     </div>
   `);
   $('#terug').onclick = toonStart;
   $('#rekenen').onclick = toonRekenMenu;
   $('#klok').onclick = toonKlokMenu;
   $('#aardrijkskunde').onclick = toonAardrijkskundeMenu;
+  $('#breinbrekers').onclick = toonBreinbrekersMenu;
 }
 
 function toonRekenMenu() {
@@ -257,6 +260,20 @@ function toonKlokMenu() {
 function toonAardrijkskundeMenu() {
   tegelScherm('🌍 Aardrijkskunde', toonMenu, [
     { icoon: '🗺️', naam: 'Topografie', kleur: '#2fb36d', open: () => toonModule('topo') },
+  ]);
+}
+
+function toonBreinbrekersMenu() {
+  tegelScherm('🧠 Breinbrekers', toonMenu, [
+    { icoon: '🔷', naam: 'Patronen', kleur: '#4f8dff', open: () => toonModule('patroon') },
+    { icoon: '🔢', naam: 'Getallenreeksen', kleur: '#2fb36d', open: () => toonModule('getalreeks') },
+    { icoon: '🟦', naam: 'Puzzelvakken', kleur: '#a66bff', open: () => toonModule('matrix') },
+    { icoon: '🙃', naam: 'Wat hoort er niet bij?', kleur: '#ff5d8f', open: () => toonModule('vreemd') },
+    { icoon: '🔗', naam: 'Dit is tot dat als…', kleur: '#ff8a3d', open: () => toonModule('analogie') },
+    { icoon: '🤔', naam: 'Redeneren', kleur: '#f2b01e', open: () => toonModule('redeneren') },
+    { icoon: '🔲', naam: 'Sudoku', kleur: '#4f8dff', open: () => toonModule('sudoku') },
+    { icoon: '🤖', naam: 'Robotje programmeren', kleur: '#2fb36d', open: () => toonModule('robot') },
+    { icoon: '🔐', naam: 'Codekraker', kleur: '#a66bff', open: () => toonModule('code') },
   ]);
 }
 
@@ -352,7 +369,9 @@ function toonModule(sleutel) {
 }
 
 function startReeks(sleutel, reeks, extra = {}) {
-  startRonde('module', { module: sleutel, klokSoort: sleutel, reeks, ...extra });
+  // Sommige modules (zoals sudoku) hebben kortere rondes
+  const totaal = MODULES[sleutel].totaal || 10;
+  startRonde('module', { module: sleutel, klokSoort: sleutel, reeks, totaal, ...extra });
 }
 
 // Waar je naartoe gaat bij "stoppen" of "terug" na een ronde
@@ -422,11 +441,13 @@ function toonResultaat() {
   geluid.klaar();
 
   const g = ronde.goed;
+  // Score omgerekend naar "van de 10", ook bij kortere rondes (zoals 5 sudoku's)
+  const s10 = Math.round((10 * g) / ronde.totaal);
   const tekst = g === ronde.totaal ? 'Alles goed! Wauw!'
-    : g >= 8 ? 'Heel goed gedaan!'
-    : g >= 5 ? 'Goed bezig!'
+    : s10 >= 8 ? 'Heel goed gedaan!'
+    : s10 >= 5 ? 'Goed bezig!'
     : 'Blijf oefenen, je wordt steeds beter!';
-  const emoji = g === ronde.totaal ? '🏆' : g >= 5 ? '🎉' : '💪';
+  const emoji = g === ronde.totaal ? '🏆' : s10 >= 5 ? '🎉' : '💪';
 
   // Tafeldiploma: een hele tafel in één keer goed
   let diploma = '';
@@ -442,13 +463,13 @@ function toonResultaat() {
   if (ronde.module) {
     const sleutel = ronde.scoreSleutel || reeksSleutel(ronde.module, ronde.reeks);
     const oud = huidig.scores[sleutel];
-    if (oud === undefined || g > oud) {
-      huidig.scores[sleutel] = g;
+    if (oud === undefined || s10 > oud) {
+      huidig.scores[sleutel] = s10;
       bewaar();
       if (oud !== undefined) diploma = `<p class="diploma">📈 Nieuw record voor deze reeks!</p>`;
     }
     if (g === ronde.totaal) diploma = `<p class="diploma">🏅 Reeks "${ronde.titel || ronde.reeks.naam}" gehaald!</p>`;
-    if (g >= 8) {
+    if (s10 >= 8) {
       const reeksen = MODULES[ronde.module].reeksen;
       volgendeReeks = reeksen[reeksen.indexOf(ronde.reeks) + 1] || null;
     }
@@ -468,8 +489,8 @@ function toonResultaat() {
       </div>
     </main>
   `);
-  const { soort, module, klokSoort, tafel, reeks, provincie, scoreSleutel, titel } = ronde;
-  $('#opnieuw').onclick = () => startRonde(soort, { module, klokSoort, tafel, reeks, provincie, scoreSleutel, titel });
+  const { soort, module, klokSoort, tafel, reeks, provincie, scoreSleutel, titel, totaal } = ronde;
+  $('#opnieuw').onclick = () => startRonde(soort, { module, klokSoort, tafel, reeks, provincie, scoreSleutel, titel, totaal });
   $('#terug').onclick = terugNaRonde;
   if (volgendeReeks) {
     $('#volgende').onclick = () => (volgendeReeks.open ? volgendeReeks.open() : startReeks(module, volgendeReeks));
@@ -523,12 +544,12 @@ function keuzeVraag({ vraag, beeld = '', stapel = false, opties, juist, uitleg =
 }
 
 // Typ een getal met de cijfertoetsen. som = wat er vóór het =-teken staat.
-function getalVraag({ boven = '', som, antwoord, uitleg = () => '', max = 4 }) {
+function getalVraag({ boven = '', som, antwoord, uitleg = () => '', max = 4, teken = '=' }) {
   scherm(`
     ${rondeKop()}
     <main class="midden">
       ${boven}
-      <div class="som"><span>${som} =</span><span class="antwoord" id="antw">&nbsp;</span></div>
+      <div class="som"><span>${som}${teken ? ' ' + teken : ''}</span><span class="antwoord" id="antw">&nbsp;</span></div>
       <div class="melding" id="melding"></div>
       ${toetsenbordHtml()}
     </main>
