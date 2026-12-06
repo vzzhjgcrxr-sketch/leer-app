@@ -69,8 +69,8 @@ function nieuwProfiel(naam, avatar, kleur) {
     kleur,
     sterren: 0,
     rekenen: { soorten: ['+', '-'], tot: 20, tafels: [1, 2, 3, 4, 5, 10] },
-    klok: { niveau: 2, digitaal24: false },
     tafelDiploma: {},
+    klokScores: {},      // beste score per oefenreeks, bijv. { 'digitaal-3': 8 }
   };
 }
 
@@ -86,7 +86,8 @@ function normaliseer(d) {
         ...basis,
         ...p,
         rekenen: { ...basis.rekenen, ...(p.rekenen || {}) },
-        klok: { ...basis.klok, ...(p.klok || {}) },
+        klokScores: { ...(p.klokScores || {}) },
+        tafelDiploma: { ...(p.tafelDiploma || {}) },
       };
     }),
   };
@@ -277,14 +278,53 @@ function toonKlokSoortKeuze() {
   `);
   $('#terug').onclick = toonKlokMenu;
   $$('[data-soort]').forEach((k) => {
-    k.onclick = () => startRonde('klok', { klokSoort: k.dataset.soort });
+    k.onclick = () => toonKlokReeksen(k.dataset.soort);
+  });
+}
+
+const SOORT_NAAM = { analoog: '🕒 Wijzerklok', digitaal: '🔢 Digitaal', mix: '🔀 Mix' };
+
+// Kies een oefenreeks. De eerste reeks die nog niet goed genoeg ging, krijgt het label "Volgende".
+function toonKlokReeksen(soort) {
+  const reeksen = reeksenVoor(soort);
+  const volgende = reeksen.find((r) => (huidig.klokScores[reeksSleutel(soort, r)] || 0) < 8);
+
+  const kaarten = reeksen.map((r) => {
+    const beste = huidig.klokScores[reeksSleutel(soort, r)];
+    const voorbeeld = soort === 'analoog' ? r.woord : r.digi;
+    const status = beste === 10 ? '🏅 10/10'
+      : beste !== undefined ? `Beste: ${beste}/10`
+      : '';
+    return `
+      <button class="reeks ${r === volgende ? 'volgende' : ''} ${r.met24 ? 'is24' : ''}" data-id="${r.id}">
+        <span class="reeks-nr">${r.id}</span>
+        <span class="reeks-tekst">
+          <span class="reeks-naam">${r.naam}</span>
+          <span class="reeks-voorbeeld ${soort === 'analoog' ? '' : 'mono'}">${voorbeeld}</span>
+        </span>
+        <span class="reeks-status">${r === volgende ? '<span class="label-volgende">Volgende!</span>' : ''}${status}</span>
+      </button>`;
+  }).join('');
+
+  scherm(`
+    <header class="kop">
+      <button class="rond-knop" id="terug" aria-label="Terug">←</button>
+      <h1>${SOORT_NAAM[soort]}</h1>
+      <span class="ster-teller">⭐ ${huidig.sterren}</span>
+    </header>
+    <p class="klein midden-tekst">Kies een reeks. Begin bovenaan en werk naar beneden. Haal je 8 of meer goed, dan ben je klaar voor de volgende!</p>
+    <div class="reeksen">${kaarten}</div>
+  `);
+  $('#terug').onclick = toonKlokSoortKeuze;
+  $$('.reeks').forEach((k) => {
+    k.onclick = () => startRonde('klok', { klokSoort: soort, reeks: KLOK_REEKSEN.find((r) => r.id === Number(k.dataset.id)) });
   });
 }
 
 // Waar je naartoe gaat bij "stoppen" of "terug" na een ronde
 function terugNaRonde() {
   if (!ronde) return toonMenu();
-  if (ronde.soort === 'klok') return toonKlokMenu();
+  if (ronde.soort === 'klok') return toonKlokReeksen(ronde.klokSoort);
   if (ronde.soort === 'tafel') return ronde.tafel === 'mix' ? toonTafels() : toonTafel(ronde.tafel);
   return toonRekenMenu();
 }
@@ -364,6 +404,23 @@ function toonResultaat() {
     diploma = `<p class="diploma">🏅 ${nieuw ? 'Je hebt het diploma voor' : 'Weer helemaal goed:'} de tafel van ${ronde.tafel}!</p>`;
   }
 
+  // Klokreeksen: beste score bewaren, en bij 8 of meer de volgende reeks aanbieden
+  let volgendeReeks = null;
+  if (ronde.soort === 'klok') {
+    const sleutel = reeksSleutel(ronde.klokSoort, ronde.reeks);
+    const oud = huidig.klokScores[sleutel];
+    if (oud === undefined || g > oud) {
+      huidig.klokScores[sleutel] = g;
+      bewaar();
+      if (oud !== undefined) diploma = `<p class="diploma">📈 Nieuw record voor deze reeks!</p>`;
+    }
+    if (g === ronde.totaal) diploma = `<p class="diploma">🏅 Reeks "${ronde.reeks.naam}" gehaald!</p>`;
+    if (g >= 8) {
+      const reeksen = reeksenVoor(ronde.klokSoort);
+      volgendeReeks = reeksen[reeksen.indexOf(ronde.reeks) + 1] || null;
+    }
+  }
+
   scherm(`
     <main class="midden resultaat">
       <div class="groot-emoji">${emoji}</div>
@@ -372,13 +429,17 @@ function toonResultaat() {
       <p class="sterren-erbij">+${g} ⭐</p>
       ${diploma}
       <div class="knoppen">
-        <button class="knop" id="opnieuw">Nog een keer</button>
+        ${volgendeReeks ? `<button class="knop" id="volgende">Volgende reeks: ${volgendeReeks.naam} ➜</button>` : ''}
+        <button class="knop ${volgendeReeks ? 'tweede' : ''}" id="opnieuw">Nog een keer</button>
         <button class="knop tweede" id="terug">Terug</button>
       </div>
     </main>
   `);
-  $('#opnieuw').onclick = () => startRonde(ronde.soort, { klokSoort: ronde.klokSoort, tafel: ronde.tafel });
+  $('#opnieuw').onclick = () => startRonde(ronde.soort, { klokSoort: ronde.klokSoort, tafel: ronde.tafel, reeks: ronde.reeks });
   $('#terug').onclick = terugNaRonde;
+  if (volgendeReeks) {
+    $('#volgende').onclick = () => startRonde('klok', { klokSoort: ronde.klokSoort, reeks: volgendeReeks });
+  }
 }
 
 
@@ -650,13 +711,27 @@ function toonTafelVraag() {
 
 /* ---------- 7. Klokkijken ---------- */
 
-const KLOK_NIVEAUS = [
-  { naam: 'Hele uren',     stap: 60 },
-  { naam: 'Halve uren',    stap: 30 },
-  { naam: 'Kwartieren',    stap: 15 },
-  { naam: 'Per 5 minuten', stap: 5 },
-  { naam: 'Per minuut',    stap: 1 },
+/* Oefenreeksen, van makkelijk naar moeilijk.
+   stap = om de hoeveel minuten de tijden vallen; elke reeks bevat ook de makkelijkere tijden.
+   met24 = digitale tijden met de 24-uursklok (alleen bij Digitaal en Mix). */
+const KLOK_REEKSEN = [
+  { id: 1, naam: 'Hele uren',                    stap: 60, met24: false, digi: '3:00',  woord: 'drie uur' },
+  { id: 2, naam: 'Halve uren',                   stap: 30, met24: false, digi: '3:30',  woord: 'half vier' },
+  { id: 3, naam: 'Kwartieren',                   stap: 15, met24: false, digi: '3:15',  woord: 'kwart over drie' },
+  { id: 4, naam: 'Per 5 minuten',                stap: 5,  met24: false, digi: '3:25',  woord: 'vijf voor half vier' },
+  { id: 5, naam: 'Per minuut',                   stap: 1,  met24: false, digi: '3:07',  woord: 'zeven over drie' },
+  { id: 6, naam: '24-uur: hele uren',            stap: 60, met24: true,  digi: '15:00' },
+  { id: 7, naam: '24-uur: halve uren en kwartieren', stap: 15, met24: true, digi: '15:45' },
+  { id: 8, naam: '24-uur: per 5 minuten',        stap: 5,  met24: true,  digi: '15:25' },
+  { id: 9, naam: '24-uur: per minuut',           stap: 1,  met24: true,  digi: '15:07' },
 ];
+
+// De wijzerklok kent geen 24-uursklok, dus daar alleen de eerste vijf reeksen
+function reeksenVoor(soort) {
+  return soort === 'analoog' ? KLOK_REEKSEN.filter((r) => !r.met24) : KLOK_REEKSEN;
+}
+
+const reeksSleutel = (soort, reeks) => `${soort}-${reeks.id}`;
 
 const UUR_WOORD = ['twaalf', 'één', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf'];
 const GETAL_WOORD = ['', 'één', 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf', 'twaalf', 'dertien', 'veertien'];
@@ -866,7 +941,7 @@ const KORTE_NAAM = {
 
 function toonKlokUitleg() {
   const st = { h: 15, m: 0 };                 // h = uur van de dag (0 t/m 23)
-  let met24 = !!huidig.klok.digitaal24;
+  let met24 = false;
   let speelt = false;
   let speelTimer = null;
 
@@ -1014,12 +1089,12 @@ const KLOK_VRAAGSOORTEN = {
 };
 
 function toonKlokVraag() {
-  const niveau = KLOK_NIVEAUS[huidig.klok.niveau - 1] || KLOK_NIVEAUS[1];
+  const niveau = ronde.reeks;
   const lijst = KLOK_VRAAGSOORTEN[ronde.klokSoort] || KLOK_VRAAGSOORTEN.analoog;
   const soort = lijst[(ronde.nr - 1) % lijst.length];
   const zetten = soort === 'zet' || soort === 'dig-zet';
   // De 24-uursklok geldt alleen voor vragen met een digitale klok
-  const met24 = soort !== 'lees' && soort !== 'zet' && !!huidig.klok.digitaal24;
+  const met24 = soort !== 'lees' && soort !== 'zet' && niveau.met24;
 
   let t;
   do {
@@ -1119,17 +1194,17 @@ function klokTypen(t, bron) {
 
   scherm(`
     ${rondeKop()}
-    <main class="midden">
+    <main class="midden boven">
       <div class="klok-opdracht">
         ${vraag}
         <div class="invoer-kolom">
           <div class="digiklok invoer">
             <span class="vak" id="in-uur"></span><span class="dp">:</span><span class="vak" id="in-min"></span>
           </div>
-          <div class="melding" id="melding"></div>
           ${tijdToetsenbordHtml()}
         </div>
       </div>
+      <div class="melding" id="melding"></div>
     </main>
   `);
   koppelStop();
@@ -1176,7 +1251,9 @@ function klokTypen(t, bron) {
         <p class="uitleg-zin">${uitlegDigitaal(t, t.met24)}</p></div>
       </div>`;
     if (metKlok) zetMiniKlok(t);
-    toonVerder($('.toetsen'));
+    // Toetsen grijs laten staan (zodat het scherm niet verspringt); de ✓ wordt "Verder"
+    $$('.toets').forEach((k) => k.classList.add('uit'));
+    toonVerder($('.toets.ok'));
   }
 
   koppelToetsenbord({
@@ -1438,6 +1515,18 @@ function gekozenWaarden(groep) {
   return $$(`[data-groep="${groep}"] .chip.aan`).map((c) => c.dataset.waarde);
 }
 
+// Overzicht voor ouders: beste score per klokreeks
+function klokVoortgangHtml(p) {
+  const regels = ['analoog', 'digitaal', 'mix'].map((soort) => {
+    const scores = reeksenVoor(soort)
+      .map((r) => ({ r, s: p.klokScores[reeksSleutel(soort, r)] }))
+      .filter((x) => x.s !== undefined)
+      .map((x) => `${x.r.id}: ${x.s}/10`);
+    return scores.length ? `<p class="klein"><b>${SOORT_NAAM[soort]}</b> · reeks ${scores.join(' · ')}</p>` : '';
+  }).join('');
+  return regels || '<p class="klein">Nog geen reeksen geoefend.</p>';
+}
+
 function toonProfielBewerken(id) {
   const bestaand = data.profielen.find((p) => p.id === id);
   const n = data.profielen.length;
@@ -1478,22 +1567,16 @@ function toonProfielBewerken(id) {
 
     <section class="paneel">
       <h2>🕒 Klokkijken</h2>
-      <span class="veld-label">Niveau</span>
-      ${chipsHtml('niveau', 'een', KLOK_NIVEAUS.map((nv, i) => ({ waarde: String(i + 1), tekst: nv.naam })), [String(p.klok.niveau)])}
-      <p class="klein">Elk niveau bevat ook de makkelijkere tijden. "Kwartieren" oefent bijvoorbeeld
-        hele uren, halve uren én kwart over/voor.</p>
-      <span class="veld-label">24-uursklok (bij de digitale klok)</span>
-      ${chipsHtml('klok24', 'een', [
-        { waarde: '0', tekst: 'Uit (2:35)' },
-        { waarde: '1', tekst: 'Aan (14:35)' },
-      ], [p.klok.digitaal24 ? '1' : '0'])}
+      <p class="klein">Bij klokkijken kiest het kind zelf een oefenreeks: van hele uren tot
+        de 24-uursklok. De reeks waar het kind aan toe is, krijgt het label "Volgende".</p>
+      ${klokVoortgangHtml(p)}
     </section>
 
     ${bestaand ? `
     <section class="paneel">
       <h2>Overig</h2>
       <div class="knoppen" style="justify-content:flex-start">
-        <button class="knop tweede" id="sterren-nul">Sterren en diploma's op 0 zetten</button>
+        <button class="knop tweede" id="sterren-nul">Sterren, diploma's en scores op 0 zetten</button>
         <button class="knop gevaar" id="verwijder">Kind verwijderen</button>
       </div>
     </section>` : ''}
@@ -1531,7 +1614,6 @@ function toonProfielBewerken(id) {
     p.avatar = gekozenWaarden('avatar')[0] || p.avatar;
     p.kleur = gekozenWaarden('kleur')[0] || p.kleur;
     p.rekenen = { soorten, tot: Number(gekozenWaarden('tot')[0]) || 20, tafels: tafels.sort((a, b) => a - b) };
-    p.klok = { niveau: Number(gekozenWaarden('niveau')[0]) || 2, digitaal24: gekozenWaarden('klok24')[0] === '1' };
 
     if (bestaand) Object.assign(bestaand, p);
     else data.profielen.push(p);
@@ -1541,9 +1623,10 @@ function toonProfielBewerken(id) {
 
   if (bestaand) {
     $('#sterren-nul').onclick = () => {
-      if (!confirm(`Alle sterren en tafeldiploma's van ${bestaand.naam} op 0 zetten?`)) return;
+      if (!confirm(`Alle sterren, tafeldiploma's en klokscores van ${bestaand.naam} op 0 zetten?`)) return;
       bestaand.sterren = 0;
       bestaand.tafelDiploma = {};
+      bestaand.klokScores = {};
       bewaar();
       toonOuderScherm();
     };

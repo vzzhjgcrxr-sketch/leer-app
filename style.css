@@ -209,14 +209,21 @@ button {
 .verder { font-size: 26px; padding: 18px 44px; }
 
 /* ---------- Klok ---------- */
+/* Twee vaste kolommen: links de vraag, rechts de antwoorden.
+   Zo springt er niets heen en weer als een tekst langer of korter is. */
 .klok-opdracht {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
   gap: 32px;
   align-items: center;
-  justify-content: center;
+  justify-items: center;
+  width: 100%;
+  max-width: 920px;
 }
-.klok { width: min(50vh, 82vw, 420px); height: auto; aspect-ratio: 1; display: block; }
+@media (max-width: 640px) {
+  .klok-opdracht { grid-template-columns: 1fr; }
+}
+.klok { width: min(50vh, 100%, 420px); height: auto; aspect-ratio: 1; display: block; }
 .klok.sleepbaar { touch-action: none; cursor: grab; }
 .klok .rand  { fill: var(--tekst); }
 .klok .plaat { fill: #fff; }
@@ -229,7 +236,7 @@ button {
 .klok .as { fill: var(--tekst); }
 .klok.animeer .wijzer { transition: transform .8s ease-in-out; }
 
-.keuzes { display: grid; gap: 14px; min-width: min(340px, 90vw); }
+.keuzes { display: grid; gap: 14px; width: 100%; }
 .keuze {
   padding: 18px 24px;
   border-radius: 20px;
@@ -259,7 +266,7 @@ button {
 .klok .telboog.voor     { fill: #ff5d8f; }
 
 .uitleg { display: flex; flex-direction: column; gap: 20px; flex: 1; justify-content: center; }
-.uitleg .klok { width: min(44vh, 82vw, 360px); }
+.uitleg .klok { width: min(44vh, 100%, 360px); }
 .uitleg-paneel { display: grid; gap: 10px; max-width: 460px; }
 .tijd-groot { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; }
 .tijd-digitaal { font-size: 30px; font-weight: 800; color: var(--zacht); }
@@ -315,20 +322,54 @@ button {
 
 .onderwerpen.drie { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 
-.vraag-kolom, .invoer-kolom { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.invoer-kolom .melding { min-height: 30px; font-size: 22px; }
+.vraag-kolom, .invoer-kolom { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+
 .opdracht-digi { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; }
 .dagdeel { font-size: 26px; font-weight: 800; }
 
 .toetsen.tijd { max-width: 360px; }
 .toetsen.tijd .toets { height: 62px; font-size: 30px; }
 .toets.breed { grid-column: span 3; }
+.midden.boven { justify-content: flex-start; padding-top: 8px; }
+.toets.uit { opacity: .3; pointer-events: none; }
+.toetsen .verder { grid-column: span 3; padding: 12px; }
 .toets.dubbelepunt { color: var(--accent-donker); }
 
 .met-klok { display: flex; align-items: center; justify-content: center; gap: 18px; text-align: left; }
 .mini-klok .klok { width: 130px; flex: none; }
 
 .klein-schakel { font-size: 18px; color: var(--zacht); }
+
+/* ---------- Oefenreeksen ---------- */
+.reeksen { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+.reeks {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: var(--kaart);
+  box-shadow: 0 4px 0 var(--rand);
+  border: 3px solid transparent;
+}
+.reeks:active { transform: translateY(3px); box-shadow: none; }
+.reeks.volgende { border-color: var(--goed); }
+.reeks-nr {
+  flex: none;
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 24px; font-weight: 800;
+  background: var(--accent); color: #fff;
+}
+.reeks.is24 .reeks-nr { background: #a66bff; }
+.reeks-tekst { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.reeks-naam { font-size: 23px; font-weight: 800; }
+.reeks-voorbeeld { font-size: 19px; color: var(--zacht); font-weight: 700; }
+.reeks-voorbeeld.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.reeks-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 16px; font-weight: 800; color: var(--zacht); white-space: nowrap; }
+.label-volgende { background: var(--goed); color: #fff; padding: 2px 10px; border-radius: 999px; font-size: 14px; }
 
 /* ---------- Tafels ---------- */
 .midden-tekst { text-align: center; }
