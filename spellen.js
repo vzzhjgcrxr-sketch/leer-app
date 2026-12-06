@@ -252,33 +252,70 @@ function maakVeld(r) {
     const doel = kies(doelen);
     const pad = [];
     for (let k = doel; vorige[k]; k = vorige[k][0]) pad.unshift(vorige[k][1]);
-    const blokken = [];
-    pad.forEach((p) => { const b = blokken[blokken.length - 1]; if (b && b.cmd === p) b.n++; else blokken.push({ cmd: p, n: 1 }); });
-    if (r.herhaal && blokken.length > 4) continue;
     const kijk = r.draai ? kies(RICHTINGEN) : null;
-    let oplossing = blokken.flatMap((b) => Array.from({ length: b.n }, () => ({ cmd: b.cmd, n: 1 })));
-    if (r.herhaal) oplossing = blokken;
-    if (r.draai) oplossing = naarDraaien(pad, kijk);
+    // De echt kortste oplossing in opdrachten (bij herhalen: in blokjes, bij draaien: inclusief het draaien)
+    let oplossing = pad.map((p) => ({ cmd: p, n: 1 }));
+    if (r.herhaal) oplossing = minsteBlokken(n, muren, start, doel);
+    if (r.draai) oplossing = minsteOpdrachten(n, muren, start, doel, kijk);
+    if (r.herhaal && (oplossing.length < 3 || oplossing.length > 4)) continue;   // 3 of 4 blokjes
     if (!r.herhaal && oplossing.length > 11) continue;          // niet te lange programma's
-    const max = r.herhaal ? blokken.length + 1 : oplossing.length + 3;
-    return { n, muren, start, doel, kijk, oplossing, max };
+    // Precies zoveel stappen (of blokjes) als de kortste oplossing: geen omwegen
+    return { n, muren, start, doel, kijk, oplossing, max: oplossing.length };
   }
 }
 
-// Zet een route (boven, rechts…) om in vooruit/linksom/rechtsom, vanaf de kijkrichting
-function naarDraaien(pad, kijk) {
-  const uit = [];
-  let k = RICHTINGEN.indexOf(kijk);
-  pad.forEach((rich) => {
-    const doel = RICHTINGEN.indexOf(rich);
-    const verschil = (doel - k + 4) % 4;
-    if (verschil === 1) uit.push({ cmd: 'rechtsom', n: 1 });
-    if (verschil === 3) uit.push({ cmd: 'linksom', n: 1 });
-    if (verschil === 2) uit.push({ cmd: 'rechtsom', n: 1 }, { cmd: 'rechtsom', n: 1 });
-    uit.push({ cmd: 'vooruit', n: 1 });
-    k = doel;
+// Breedte-eerst zoeken: de oplossing met de minste opdrachten
+function zoekKortste(beginToestand, isDoel, buren) {
+  const sleutel = (t) => JSON.stringify(t);
+  const vorige = new Map([[sleutel(beginToestand), null]]);
+  const rij = [beginToestand];
+  while (rij.length) {
+    const t = rij.shift();
+    if (isDoel(t)) {
+      const uit = [];
+      for (let k = sleutel(t); vorige.get(k); k = vorige.get(k).van) uit.unshift(vorige.get(k).opdracht);
+      return uit;
+    }
+    for (const [opdracht, volgende] of buren(t)) {
+      const k = sleutel(volgende);
+      if (vorige.has(k)) continue;
+      vorige.set(k, { van: sleutel(t), opdracht });
+      rij.push(volgende);
+    }
+  }
+  return null;
+}
+
+const vrijVak = (n, muren, pos, rich, stappen = 1) => {
+  let x = pos % n;
+  let y = Math.floor(pos / n);
+  for (let i = 0; i < stappen; i++) {
+    x += RICHTING[rich][0];
+    y += RICHTING[rich][1];
+    if (x < 0 || y < 0 || x >= n || y >= n || muren.has(y * n + x)) return -1;
+  }
+  return y * n + x;
+};
+
+// Herhalen: elk blokje is "k keer dezelfde kant op". Zo min mogelijk blokjes.
+function minsteBlokken(n, muren, start, doel) {
+  return zoekKortste({ pos: start }, (t) => t.pos === doel, (t) => RICHTINGEN.flatMap((rich) =>
+    [1, 2, 3, 4, 5].map((k) => [{ cmd: rich, n: k }, { pos: vrijVak(n, muren, t.pos, rich, k) }])
+      .filter(([, v]) => v.pos >= 0)));
+}
+
+// Draaien: vooruit, linksom en rechtsom tellen elk als één opdracht
+function minsteOpdrachten(n, muren, start, doel, kijk) {
+  return zoekKortste({ pos: start, kijk }, (t) => t.pos === doel, (t) => {
+    const k = RICHTINGEN.indexOf(t.kijk);
+    const uit = [
+      [{ cmd: 'linksom', n: 1 }, { pos: t.pos, kijk: RICHTINGEN[(k + 3) % 4] }],
+      [{ cmd: 'rechtsom', n: 1 }, { pos: t.pos, kijk: RICHTINGEN[(k + 1) % 4] }],
+    ];
+    const vooruit = vrijVak(n, muren, t.pos, t.kijk);
+    if (vooruit >= 0) uit.unshift([{ cmd: 'vooruit', n: 1 }, { pos: vooruit, kijk: t.kijk }]);
+    return uit;
   });
-  return uit;
 }
 
 function robotSpel({ veld, opties, uitleg = false }) {
@@ -299,7 +336,8 @@ function robotSpel({ veld, opties, uitleg = false }) {
       <div class="spel-opdracht">
         <div class="robot-bord" id="bord" style="--n:${n}"></div>
         <div class="spel-zij">
-          <p class="klein">Programma (${opties.herhaal ? 'hooguit ' + veld.max + ' blokjes' : 'hooguit ' + veld.max + ' stappen'}):</p>
+          <p class="klein">${uitleg ? `Programma (hooguit ${veld.max} stappen):`
+            : `Het kan in <b>${veld.max}</b> ${opties.herhaal ? (veld.max === 1 ? 'blokje' : 'blokjes') : 'stappen'}. Zoek de kortste weg!`}</p>
           <div class="programma" id="prog"></div>
           ${opties.herhaal ? '<p class="klein">💡 Tik op een blokje in je programma om het vaker te herhalen.</p>' : ''}
           <div class="robot-knoppen ${opties.draai ? 'drie' : ''}">
@@ -343,7 +381,7 @@ function robotSpel({ veld, opties, uitleg = false }) {
   $$('[data-cmd]').forEach((k) => {
     k.onclick = () => {
       if (bezig || klaar) return;
-      if (lengte() >= veld.max) { $('#melding').innerHTML = '<span class="hint-tekst">Je programma is vol.</span>'; return; }
+      if (lengte() >= veld.max) { $('#melding').innerHTML = `<span class="hint-tekst">Je programma is vol.${uitleg ? '' : ' Er is een kortere weg!'}</span>`; return; }
       programma.push({ cmd: k.dataset.cmd, n: 1 });
       geluid.tik();
       tekenProgramma();

@@ -750,8 +750,8 @@ textarea { font-size: 14px; font-family: ui-monospace, Menlo, monospace; min-hei
 .sudoku-keuze { padding: 8px; min-height: 64px; display: flex; align-items: center; justify-content: center; font-size: 30px; }
 .sudoku-keuze .figuur { width: 44px; height: 44px; }
 
-.robot-bord { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 4px; width: min(440px, 52vh); aspect-ratio: 1; }
-.robot-vak { background: #eaf6df; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: min(34px, 4.4vh); }
+.robot-bord { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; width: min(440px, 52vh, 90vw); align-self: start; }
+.robot-vak { aspect-ratio: 1; min-height: 0; overflow: visible; line-height: 1; background: #eaf6df; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: min(34px, 4.4vh); }
 .robot-vak.muur { background: #d9cfbf; }
 .robot-vak.spoor { background: #c8e9ff; }
 .robot { position: relative; line-height: 1; }
