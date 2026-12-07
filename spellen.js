@@ -214,7 +214,7 @@ function toonSudokuUitleg() {
 const ROBOT_REEKSEN = [
   { id: 1, naam: 'Pijltjes', voorbeeld: '→ → ↓ ↓ naar de schat', n: 4, muren: 0, min: 3 },
   { id: 2, naam: 'Om muren heen', voorbeeld: 'pas op voor de muren', n: 5, muren: 0.25, min: 5 },
-  { id: 3, naam: 'Herhalen', voorbeeld: '3× → in één blokje', n: 6, muren: 0.1, min: 6, herhaal: true },
+  { id: 3, naam: 'Grote doolhoven', voorbeeld: '6 × 6 met veel muren', n: 6, muren: 0.3, min: 8, maxLang: 14 },
   { id: 4, naam: 'Draaien en vooruit', voorbeeld: 'vooruit, linksom, rechtsom', n: 5, muren: 0.2, min: 4, draai: true },
 ];
 const RICHTING = { boven: [0, -1], rechts: [1, 0], onder: [0, 1], links: [-1, 0] };
@@ -253,13 +253,11 @@ function maakVeld(r) {
     const pad = [];
     for (let k = doel; vorige[k]; k = vorige[k][0]) pad.unshift(vorige[k][1]);
     const kijk = r.draai ? kies(RICHTINGEN) : null;
-    // De echt kortste oplossing in opdrachten (bij herhalen: in blokjes, bij draaien: inclusief het draaien)
+    // De echt kortste oplossing; elke opdracht is één stap (bij draaien telt het draaien ook mee)
     let oplossing = pad.map((p) => ({ cmd: p, n: 1 }));
-    if (r.herhaal) oplossing = minsteBlokken(n, muren, start, doel);
     if (r.draai) oplossing = minsteOpdrachten(n, muren, start, doel, kijk);
-    if (r.herhaal && (oplossing.length < 3 || oplossing.length > 4)) continue;   // 3 of 4 blokjes
-    if (!r.herhaal && oplossing.length > 11) continue;          // niet te lange programma's
-    // Precies zoveel stappen (of blokjes) als de kortste oplossing: geen omwegen
+    if (oplossing.length > (r.maxLang || 11)) continue;          // niet te lange programma's
+    // Precies zoveel stappen als de kortste oplossing: geen omwegen
     return { n, muren, start, doel, kijk, oplossing, max: oplossing.length };
   }
 }
@@ -297,13 +295,6 @@ const vrijVak = (n, muren, pos, rich, stappen = 1) => {
   return y * n + x;
 };
 
-// Herhalen: elk blokje is "k keer dezelfde kant op". Zo min mogelijk blokjes.
-function minsteBlokken(n, muren, start, doel) {
-  return zoekKortste({ pos: start }, (t) => t.pos === doel, (t) => RICHTINGEN.flatMap((rich) =>
-    [1, 2, 3, 4, 5].map((k) => [{ cmd: rich, n: k }, { pos: vrijVak(n, muren, t.pos, rich, k) }])
-      .filter(([, v]) => v.pos >= 0)));
-}
-
 // Draaien: vooruit, linksom en rechtsom tellen elk als één opdracht
 function minsteOpdrachten(n, muren, start, doel, kijk) {
   return zoekKortste({ pos: start, kijk }, (t) => t.pos === doel, (t) => {
@@ -337,11 +328,8 @@ function robotSpel({ veld, opties, uitleg = false }) {
         <div class="robot-bord" id="bord" style="--n:${n}"></div>
         <div class="spel-zij">
           <p class="klein">${uitleg ? `Programma (hooguit ${veld.max} stappen):`
-            : opties.herhaal
-              ? `Het kan in <b>${veld.max}</b> blokjes. Een blokje mag een pijl een paar keer herhalen.`
-              : `Het kan in <b>${veld.max}</b> stappen. Zoek de kortste weg!`}</p>
+            : `Het kan in <b>${veld.max}</b> stappen. Zoek de kortste weg!`}</p>
           <div class="programma" id="prog"></div>
-          ${opties.herhaal ? '<p class="klein">💡 Druk vaker op dezelfde pijl: dan wordt het één blokje, zoals <b>3× →</b>. Zo bespaar je blokjes!</p>' : ''}
           <div class="robot-knoppen ${opties.draai ? 'drie' : ''}">
             ${knoppen.map((k) => `<button class="keuze robot-knop" data-cmd="${k}">${PIJL[k]}</button>`).join('')}
           </div>
@@ -369,34 +357,23 @@ function robotSpel({ veld, opties, uitleg = false }) {
       return `<div class="robot-vak ${muren.has(i) ? 'muur' : ''} ${spoor.includes(i) ? 'spoor' : ''}">${inhoud}</div>`;
     }).join('');
   }
-  const lengte = () => (opties.herhaal ? programma.length : programma.reduce((a, b) => a + b.n, 0));
+  // Elke pijl is één stap; er wordt niets samengevoegd
   function tekenProgramma(lijst = programma) {
     $('#prog').innerHTML = lijst.length
-      ? lijst.map((b, i) => `<button class="blokje" data-b="${i}">${b.n > 1 ? `<b>${b.n}×</b> ` : ''}${PIJL[b.cmd]}</button>`).join('')
+      ? lijst.map((b) => `<span class="blokje">${PIJL[b.cmd]}</span>`).join('')
       : '<span class="klein">nog leeg</span>';
   }
   $$('[data-cmd]').forEach((k) => {
     k.onclick = () => {
       if (bezig || klaar) return;
-      const laatste = programma[programma.length - 1];
-      // Bij herhalen: dezelfde pijl nog eens = het vorige blokje één keer vaker (tot 5×)
-      if (opties.herhaal && laatste && laatste.cmd === k.dataset.cmd && laatste.n < 5) {
-        laatste.n++;
-      } else {
-        if (lengte() >= veld.max) { $('#melding').innerHTML = `<span class="hint-tekst">Je programma is vol.${uitleg ? '' : ' Er is een kortere weg!'}</span>`; return; }
-        programma.push({ cmd: k.dataset.cmd, n: 1 });
-      }
+      if (programma.length >= veld.max) { $('#melding').innerHTML = `<span class="hint-tekst">Je programma is vol.${uitleg ? '' : ' Er is een kortere weg!'}</span>`; return; }
+      programma.push({ cmd: k.dataset.cmd, n: 1 });
       $('#melding').innerHTML = '';
       geluid.tik();
       tekenProgramma();
     };
   });
-  $('#weg').onclick = () => {
-    if (bezig || klaar) return;
-    const laatste = programma[programma.length - 1];
-    if (laatste && laatste.n > 1) laatste.n--; else programma.pop();      // één stap terug
-    tekenProgramma();
-  };
+  $('#weg').onclick = () => { if (!bezig && !klaar) { programma.pop(); tekenProgramma(); } };
   $('#leeg').onclick = () => { if (!bezig && !klaar) { programma = []; tekenProgramma(); tekenBord(veld.start, veld.kijk); } };
 
   // Laat de robot het programma uitvoeren. Klaar = staat op de schat.
