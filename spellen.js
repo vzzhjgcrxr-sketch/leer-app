@@ -337,9 +337,11 @@ function robotSpel({ veld, opties, uitleg = false }) {
         <div class="robot-bord" id="bord" style="--n:${n}"></div>
         <div class="spel-zij">
           <p class="klein">${uitleg ? `Programma (hooguit ${veld.max} stappen):`
-            : `Het kan in <b>${veld.max}</b> ${opties.herhaal ? (veld.max === 1 ? 'blokje' : 'blokjes') : 'stappen'}. Zoek de kortste weg!`}</p>
+            : opties.herhaal
+              ? `Het kan in <b>${veld.max}</b> blokjes. Een blokje mag een pijl een paar keer herhalen.`
+              : `Het kan in <b>${veld.max}</b> stappen. Zoek de kortste weg!`}</p>
           <div class="programma" id="prog"></div>
-          ${opties.herhaal ? '<p class="klein">💡 Tik op een blokje in je programma om het vaker te herhalen.</p>' : ''}
+          ${opties.herhaal ? '<p class="klein">💡 Druk vaker op dezelfde pijl: dan wordt het één blokje, zoals <b>3× →</b>. Zo bespaar je blokjes!</p>' : ''}
           <div class="robot-knoppen ${opties.draai ? 'drie' : ''}">
             ${knoppen.map((k) => `<button class="keuze robot-knop" data-cmd="${k}">${PIJL[k]}</button>`).join('')}
           </div>
@@ -372,22 +374,29 @@ function robotSpel({ veld, opties, uitleg = false }) {
     $('#prog').innerHTML = lijst.length
       ? lijst.map((b, i) => `<button class="blokje" data-b="${i}">${b.n > 1 ? `<b>${b.n}×</b> ` : ''}${PIJL[b.cmd]}</button>`).join('')
       : '<span class="klein">nog leeg</span>';
-    if (opties.herhaal) {
-      $$('[data-b]').forEach((el) => {
-        el.onclick = () => { if (bezig || klaar) return; const b = programma[Number(el.dataset.b)]; b.n = (b.n % 5) + 1; geluid.tik(); tekenProgramma(); };
-      });
-    }
   }
   $$('[data-cmd]').forEach((k) => {
     k.onclick = () => {
       if (bezig || klaar) return;
-      if (lengte() >= veld.max) { $('#melding').innerHTML = `<span class="hint-tekst">Je programma is vol.${uitleg ? '' : ' Er is een kortere weg!'}</span>`; return; }
-      programma.push({ cmd: k.dataset.cmd, n: 1 });
+      const laatste = programma[programma.length - 1];
+      // Bij herhalen: dezelfde pijl nog eens = het vorige blokje één keer vaker (tot 5×)
+      if (opties.herhaal && laatste && laatste.cmd === k.dataset.cmd && laatste.n < 5) {
+        laatste.n++;
+      } else {
+        if (lengte() >= veld.max) { $('#melding').innerHTML = `<span class="hint-tekst">Je programma is vol.${uitleg ? '' : ' Er is een kortere weg!'}</span>`; return; }
+        programma.push({ cmd: k.dataset.cmd, n: 1 });
+      }
+      $('#melding').innerHTML = '';
       geluid.tik();
       tekenProgramma();
     };
   });
-  $('#weg').onclick = () => { if (!bezig && !klaar) { programma.pop(); tekenProgramma(); } };
+  $('#weg').onclick = () => {
+    if (bezig || klaar) return;
+    const laatste = programma[programma.length - 1];
+    if (laatste && laatste.n > 1) laatste.n--; else programma.pop();      // één stap terug
+    tekenProgramma();
+  };
   $('#leeg').onclick = () => { if (!bezig && !klaar) { programma = []; tekenProgramma(); tekenBord(veld.start, veld.kijk); } };
 
   // Laat de robot het programma uitvoeren. Klaar = staat op de schat.
